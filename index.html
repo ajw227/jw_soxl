@@ -176,6 +176,30 @@
         </div>
       </div>
 
+      <!-- Reserve Stock (TQQQ as Future Cash) -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5 pt-1 border-t border-pink-100/80">
+        <div class="space-y-1">
+          <label for="inTqqqQty" class="block text-xs font-bold text-sky-800">보유 TQQQ (예비 현금)</label>
+          <div class="relative">
+            <input type="number" inputmode="numeric" id="inTqqqQty" value="0" step="1" min="0" class="field-input w-full rounded-2xl pl-3 pr-8 py-2 text-sm font-mono font-bold text-sky-800 border-sky-200 bg-sky-50/40">
+            <span class="absolute right-3 top-1/2 -translate-y-1/2 text-sky-700/60 text-xs font-bold">주</span>
+          </div>
+        </div>
+        <div class="space-y-1">
+          <label for="inTqqqPrice" class="block text-xs font-bold text-sky-800">TQQQ 현재가</label>
+          <div class="relative">
+            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-sky-500 font-mono font-bold">$</span>
+            <input type="number" inputmode="decimal" id="inTqqqPrice" value="75.00" step="0.01" min="0" class="field-input w-full rounded-2xl pl-7 pr-3 py-2 text-sm font-mono font-bold text-sky-800 border-sky-200 bg-sky-50/40">
+          </div>
+        </div>
+        <div class="col-span-2 flex items-center">
+          <div class="w-full rounded-2xl bg-sky-50/70 border border-sky-200/80 px-3.5 py-2 flex items-center justify-between text-xs">
+            <span class="font-bold text-sky-800">미래 현금 합산 (현금 + TQQQ)</span>
+            <span id="outReserveSummary" class="font-mono font-extrabold text-sky-900">$9,856.35</span>
+          </div>
+        </div>
+      </div>
+
       <!-- 2 KPI Strip -->
       <div class="grid grid-cols-2 gap-3 pt-1">
         <div class="rounded-2xl bg-pink-50/70 border-2 border-pink-100 px-4 py-3">
@@ -388,6 +412,7 @@
       document.getElementById("inQty").value = acc.qty ?? 0;
       document.getElementById("inAvgPrice").value = acc.avgPrice ?? 0;
       document.getElementById("inCash").value = acc.cash ?? 0;
+      document.getElementById("inTqqqQty").value = acc.tqqqQty ?? 0;
       renderModeToggle();
     }
 
@@ -410,7 +435,7 @@
       else delBtn.classList.add("hidden");
     }
 
-    function updateAllAccountsSummary(closePrice) {
+    function updateAllAccountsSummary(closePrice, tqqqPrice = 0) {
       const el = document.getElementById("allAccountsSummary");
       if (accountsState.accounts.length < 2) {
         el.classList.add("hidden");
@@ -419,7 +444,7 @@
       let totQty = 0, totCash = 0, totEq = 0;
       accountsState.accounts.forEach(a => {
         const q = Number(a.qty) || 0;
-        const c = Number(a.cash) || 0;
+        const c = (Number(a.cash) || 0) + (Number(a.tqqqQty) || 0) * tqqqPrice;
         totQty += q;
         totCash += c;
         totEq += q * closePrice + c;
@@ -522,19 +547,30 @@
       let cash = parseFloat(document.getElementById("inCash").value);
       if (isNaN(cash) || cash < 0) cash = 0;
 
-      const capital = Math.max(0, qty * avgPrice + cash);
+      let tqqqQty = parseInt(document.getElementById("inTqqqQty").value, 10);
+      if (isNaN(tqqqQty) || tqqqQty < 0) tqqqQty = 0;
+
+      let tqqqPrice = parseFloat(document.getElementById("inTqqqPrice").value);
+      if (isNaN(tqqqPrice) || tqqqPrice < 0) tqqqPrice = 0;
+
+      const tqqqVal = tqqqQty * tqqqPrice;
+      const effectiveCash = cash + tqqqVal;
+      document.getElementById("outReserveSummary").textContent = `$${effectiveCash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+      const capital = Math.max(0, qty * avgPrice + effectiveCash);
 
       const activeAcc = getActiveAccount();
       if (activeAcc) {
         activeAcc.qty = qty;
         activeAcc.avgPrice = avgPrice;
         activeAcc.cash = cash;
+        activeAcc.tqqqQty = tqqqQty;
         saveAccounts();
       }
-      updateAllAccountsSummary(close);
+      updateAllAccountsSummary(close, tqqqPrice);
 
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ qty, avgPrice, close, sma200, sma50, cash }));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ qty, avgPrice, close, sma200, sma50, cash, tqqqQty, tqqqPrice }));
       } catch (e) {}
 
       // Market Regime Badge
@@ -555,14 +591,14 @@
       priceDiffEl.textContent = avgPrice > 0 ? `평단 대비 ${priceDiff >= 0 ? "+" : ""}${priceDiff.toFixed(2)}%` : "신규 시작 (보유 0주)";
       priceDiffEl.className = `text-[11px] font-mono font-semibold block pl-1 ${avgPrice > 0 ? (priceDiff >= 0 ? "text-emerald-700" : "text-rose-600") : "text-sky-700"}`;
 
-      // Account Equity & Cash
+      // Account Equity & Cash (including TQQQ reserve as future cash)
       const stockVal = qty * close;
-      const totalEquity = cash + stockVal;
+      const totalEquity = effectiveCash + stockVal;
       const stockPct = totalEquity > 0 ? (stockVal / totalEquity) * 100 : 0;
-      const cashPct = totalEquity > 0 ? (cash / totalEquity) * 100 : 0;
+      const cashPct = totalEquity > 0 ? (effectiveCash / totalEquity) * 100 : 0;
 
       const vaultReserve = totalEquity * 0.03;
-      const spendableCash = Math.max(0, cash - vaultReserve);
+      const spendableCash = Math.max(0, effectiveCash - vaultReserve);
 
       const isBear = activeAcc && activeAcc.mode === "bear";
       const gridSplit = isBear ? 28 : 16;
@@ -572,16 +608,18 @@
       const unitBudget = (capital * gridShare) / gridSplit;
 
       document.getElementById("outTotalEquity").textContent = `$${Math.round(totalEquity).toLocaleString()}`;
-      document.getElementById("valCurrentCash").textContent = `$${cash.toFixed(2)}`;
-      document.getElementById("subCurrentCash").textContent = `현금 ${cashPct.toFixed(1)}% · 주식 ${stockPct.toFixed(1)}%`;
+      document.getElementById("valCurrentCash").textContent = `$${effectiveCash.toFixed(2)}`;
+      document.getElementById("subCurrentCash").textContent = tqqqVal > 0
+        ? `예비 ${cashPct.toFixed(1)}% (현금 $${Math.round(cash).toLocaleString()} + TQQQ $${Math.round(tqqqVal).toLocaleString()})`
+        : `현금 ${cashPct.toFixed(1)}% · 주식 ${stockPct.toFixed(1)}%`;
       document.getElementById("subVaultReserve").textContent = `1회차 한도: $${Math.round(unitBudget).toLocaleString()} (예비금 $${Math.round(vaultReserve).toLocaleString()})`;
 
       const orders = [];
-      let cashAfterBuyVal = cash;
-      let cashAfterSellVal = cash;
+      let cashAfterBuyVal = effectiveCash;
+      let cashAfterSellVal = effectiveCash;
 
       if (qty === 0) {
-        const actualBudget1 = Math.min(unitBudget, spendableCash > 0 ? spendableCash : cash);
+        const actualBudget1 = Math.min(unitBudget, spendableCash > 0 ? spendableCash : effectiveCash);
         const buyQty1 = Math.floor(actualBudget1 / close);
         const buyCost1 = buyQty1 * close;
         cashAfterBuyVal = cash - buyCost1;
@@ -1007,6 +1045,7 @@
             const d = await resp.json();
             if (d.ok && d.price) {
               document.getElementById("inPrice").value = d.price.toFixed(2);
+              if (d.tqqqPrice) document.getElementById("inTqqqPrice").value = Number(d.tqqqPrice).toFixed(2);
               document.getElementById("inSMA200").value = d.sma200.toFixed(2);
               document.getElementById("inSMA50").value = d.sma50.toFixed(2);
               document.getElementById("lastUpdatedSpan").textContent = d.date ? `🟢 ${d.date} 종가` : "🟢 종가 연동";
@@ -1044,6 +1083,7 @@
         if (saved) {
           const d = JSON.parse(saved);
           if (d.close) document.getElementById("inPrice").value = d.close;
+          if (d.tqqqPrice) document.getElementById("inTqqqPrice").value = d.tqqqPrice;
           if (d.sma200) document.getElementById("inSMA200").value = d.sma200;
           if (d.sma50) document.getElementById("inSMA50").value = d.sma50;
         }
@@ -1065,7 +1105,7 @@
         renderJournal();
       });
 
-      ["inQty", "inAvgPrice", "inPrice", "inCash", "inSMA200", "inSMA50"].forEach(id => {
+      ["inQty", "inAvgPrice", "inPrice", "inCash", "inTqqqQty", "inTqqqPrice", "inSMA200", "inSMA50"].forEach(id => {
         document.getElementById(id).addEventListener("input", () => {
           calculateOrders(id === "inPrice");
         });

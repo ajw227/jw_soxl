@@ -47,10 +47,19 @@ def main():
     hist_sma50 = [round(sum(closes[max(0, i - 49):i + 1]) / min(50, i + 1), 2) for i in range(tail_start, n)]
     hist_sma200 = [round(sum(closes[max(0, i - 199):i + 1]) / min(200, i + 1), 2) for i in range(tail_start, n)]
 
+    tqqq_price = None
+    try:
+        tqqq_hist = yf.Ticker("TQQQ").history(period="5d")
+        if not tqqq_hist.empty:
+            tqqq_price = round(float(tqqq_hist["Close"].dropna().iloc[-1]), 2)
+    except Exception:
+        pass
+
     latest = {
         "ok": True,
         "date": dates[-1],
         "price": round(closes[-1], 4),
+        "tqqqPrice": tqqq_price,
         "sma50": round(sum(closes[-50:]) / len(closes[-50:]), 4),
         "sma200": round(sum(closes[-200:]) / len(closes[-200:]), 4),
         "history": {
