@@ -785,6 +785,24 @@
       document.getElementById("legendSma50").textContent = `50일선 $${sma50.toFixed(2)}`;
       document.getElementById("legendSma200").textContent = `200일선 $${sma200.toFixed(2)}`;
 
+      const soxlBuys = orders.filter(o => o.side === "BUY" && !(o.orderType || "").includes("TQQQ")).reduce((s, o) => s + (o.rawQty || 0), 0);
+      const soxlSells = orders.filter(o => o.side === "SELL" && !(o.orderType || "").includes("TQQQ")).reduce((s, o) => s + (o.rawQty || 0), 0);
+      if (soxlBuys > 0 && soxlSells > 0) {
+        const net = soxlBuys - soxlSells;
+        const netTxt = net > 0 ? `순매수 ${net.toLocaleString()}주` : (net < 0 ? `순매도 ${Math.abs(net).toLocaleString()}주` : "상계 0주");
+        orders.unshift({
+          type: "NET", side: "NET", orderType: "상계 가이드",
+          rawQty: Math.abs(net), rawPrice: close.toFixed(2),
+          badge: "SOXL 상계(Net)", badgeColor: "bg-indigo-100 text-indigo-800 border-indigo-200",
+          title: `동일자 매수·매도 동시 체결 시 ${netTxt}`,
+          priceStr: `매수 ${soxlBuys}주 vs 매도 ${soxlSells}주`,
+          qtyStr: netTxt,
+          amountStr: "",
+          reason: "동일 종가에 매수·매도가 겹치면 순수량만 주문해 수수료를 절감하세요.",
+          copyText: ""
+        });
+      }
+
       // Render Orders
       const container = document.getElementById("ordersContainer");
       container.innerHTML = "";
@@ -792,8 +810,11 @@
       orders.forEach(o => {
         const isBuy = o.type === "BUY";
         const isWait = o.type === "WAIT";
+        const isNet = o.type === "NET";
         const borderClass = isBuy
           ? "border-sky-200 bg-sky-50/60"
+          : isNet
+          ? "border-indigo-200 bg-indigo-50/60"
           : isWait
           ? "border-amber-200 bg-amber-50/50"
           : "border-pink-200 bg-pink-50/55";

@@ -897,8 +897,22 @@
       const soxlStronger = isBull && st.disp200 > st.tqqqDisp200 * 1.05;
       let tgtSoxlCoreRatio = soxlStronger ? (st.momSoxlCore || 0.25) : 0.0;
       if (st.disp200 >= 1.60 && (st.sCoreQty || 0) > 0) tgtSoxlCoreRatio *= 0.70;
-      if (tgtSoxlCoreRatio > 0 || (st.sCoreQty || 0) > 0) {
-        addCard("SOXL 코어", "bg-indigo-100 text-indigo-800 border-indigo-200", soxlStronger ? "SOXL 모멘텀 코어 활성" : "SOXL 모멘텀 코어 축소", `목표 비중 ${(tgtSoxlCoreRatio*100).toFixed(0)}% (200d 이격 비교)`, `${(st.sCoreQty || 0).toLocaleString()}주`, soxlStronger ? "반도체 주도장 -> 코어 25% 병행" : "모멘텀 약화 -> 비중 축소");
+      const curSCoreQty = st.sCoreQty || 0;
+      const tgtSVal = st.totalEquity * tgtSoxlCoreRatio;
+      const curSVal = curSCoreQty * st.close;
+      let coreDelta = 0;
+      if (tgtSVal > curSVal * 1.20) {
+        const b = Math.floor(Math.min(tgtSVal - curSVal, st.totalEquity * 0.08) / st.close);
+        if (b > 0 && st.cash >= b * st.close) coreDelta = b;
+      } else if (tgtSVal < curSVal * 0.80 && curSCoreQty > 0) {
+        const sq = tgtSoxlCoreRatio === 0.0
+          ? Math.min(Math.floor(curSCoreQty * 0.40) + 1, curSCoreQty)
+          : Math.min(Math.floor((curSVal - tgtSVal) / st.close), Math.floor(curSCoreQty * 0.40));
+        if (sq > 0) coreDelta = -sq;
+      }
+      if (tgtSoxlCoreRatio > 0 || curSCoreQty > 0) {
+        const coreActionTxt = coreDelta > 0 ? `+${coreDelta.toLocaleString()}주 매수` : (coreDelta < 0 ? `${coreDelta.toLocaleString()}주 매도` : "유지");
+        addCard("SOXL 코어", "bg-indigo-100 text-indigo-800 border-indigo-200", `${soxlStronger ? "SOXL 모멘텀 코어" : "SOXL 코어 축소"} (${coreActionTxt})`, `목표 비중 ${(tgtSoxlCoreRatio*100).toFixed(0)}% (200d 이격 비교)`, `${curSCoreQty.toLocaleString()}주`, soxlStronger ? "반도체 주도장 -> 코어 25% 병행" : "모멘텀 약화 -> 비중 축소");
       }
 
       let tgtTqqqRatio = tBull ? (st.bullTqqq - tgtSoxlCoreRatio) : (!tBear && st.anchorQty > 0 ? st.bullTqqq * 0.5 : st.bearTqqq);
@@ -979,6 +993,18 @@
         } else {
           addCard("매수 한도 잠금", "bg-amber-100 text-amber-800 border-amber-200", "SOXL 한도 도달", `현재 투입비중 ${(investedGrid/st.totalEquity*100).toFixed(1)}%`, `0주 대기`, `5일선($${st.nextSma5.toFixed(2)}) 상회 매도 대기`);
         }
+      }
+
+      if (coreDelta !== 0) {
+        const netMsg = coreDelta > 0
+          ? `코어 +${coreDelta.toLocaleString()}주 매수 예정 · 그리드 매도 체결 시 순수량만 상계(Net) 주문 권장`
+          : `코어 ${coreDelta.toLocaleString()}주 매도 예정 · 그리드 매수 체결 시 순수량만 상계(Net) 주문 권장`;
+        cards.unshift(`
+          <div class="col-span-full rounded-2xl bg-indigo-50/80 border border-indigo-200 px-3.5 py-2 text-[11px] font-bold text-indigo-900 flex items-center justify-between gap-2">
+            <span>⚖️ SOXL 당일 상계(Net) 가이드</span>
+            <span class="font-mono">${netMsg}</span>
+          </div>
+        `);
       }
 
       container.innerHTML = cards.join("");
