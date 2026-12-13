@@ -430,6 +430,8 @@ def main():
       let cash = initialCapital;
       let anchorQty = 0; // TQQQ Core Shares
       let anchorAvgPrice = 0.0;
+      let sCoreQty = 0;  // SOXL Momentum Core Shares
+      let sCoreAvgPrice = 0.0;
       let gridQty = 0;   // SOXL Grid Shares
       let gridAvgPrice = 0.0;
       let runnerQty = 0; // SOXL Runner Shares
@@ -438,6 +440,7 @@ def main():
 
       const bullTqqq = 0.55;
       const bearTqqq = 0.05;
+      const momSoxlCore = 0.25;
       const bullGridCap = 0.55;
       const bearGridCap = 0.65;
       const parkCap = 0.92;
@@ -493,17 +496,58 @@ def main():
         const isBear = smoothRegime === "BEAR";
         const tBull = tRegime === "BULL";
         const tBear = tRegime === "BEAR";
-        const totalEquity = cash + anchorQty * tc + (gridQty + runnerQty) * c;
+        const totalEquity = cash + anchorQty * tc + (sCoreQty + gridQty + runnerQty) * c;
         const investedGrid = gridQty * gridAvgPrice;
 
-        // 1. Long-term TQQQ Core + Idle-Cash Parking
-        let targetRatio = tBull ? bullTqqq : (!tBear && anchorQty > 0 ? bullTqqq * 0.5 : bearTqqq);
+        // 1. Momentum Core Split (SOXL 주도장 시 코어 25% SOXL 병행) + Long-term TQQQ Core
+        const soxlStronger = isBull && disp200 > tDisp;
+        let tgtSoxlCoreRatio = soxlStronger ? momSoxlCore : 0.0;
+        if (disp200 >= 1.60 && sCoreQty > 0) tgtSoxlCoreRatio *= 0.70;
+
+        let targetRatio = tBull ? (bullTqqq - tgtSoxlCoreRatio) : (!tBear && anchorQty > 0 ? bullTqqq * 0.5 : bearTqqq);
         if (tBull && !isBear) {{
-          const soxlVal = (gridQty + runnerQty) * c;
+          const soxlVal = (sCoreQty + gridQty + runnerQty) * c;
           targetRatio = Math.max(targetRatio, Math.max(0.0, parkCap - soxlVal / totalEquity));
         }}
         if (tDisp >= 1.60 && anchorQty > 0) {{
           targetRatio *= 0.75;
+        }}
+
+        // 1A. Rebalance SOXL Momentum Core
+        const tgtSVal = totalEquity * tgtSoxlCoreRatio;
+        const curSVal = sCoreQty * c;
+        if (tgtSVal > curSVal * 1.12) {{
+          const diff = Math.min(tgtSVal - curSVal, totalEquity * 0.08);
+          const bQty = Math.floor(diff / c);
+          if (bQty > 0 && cash >= bQty * c) {{
+            const cost = bQty * c;
+            cash -= cost;
+            sCoreAvgPrice = (sCoreAvgPrice * sCoreQty + cost) / (sCoreQty + bQty);
+            sCoreQty += bQty;
+            trades.push({{
+              date: currDate, side: "BUY", type: "SOXL코어", qty: bQty, price: c,
+              costBasis: sCoreAvgPrice, pnl: 0.0, retPct: 0.0, cumPnL: cumRealizedPnL,
+              reason: "SOXL 모멘텀 코어 매수"
+            }});
+          }}
+        }} else if (tgtSVal < curSVal * 0.88 && sCoreQty > 0) {{
+          let sQty = tgtSoxlCoreRatio === 0.0
+            ? Math.min(Math.floor(sCoreQty * 0.40) + 1, sCoreQty)
+            : Math.min(Math.floor((curSVal - tgtSVal) / c), Math.floor(sCoreQty * 0.40));
+          if (sQty > 0) {{
+            const proceeds = sQty * c;
+            cash += proceeds;
+            const pnl = (c - sCoreAvgPrice) * sQty;
+            const retPct = sCoreAvgPrice > 0 ? ((c - sCoreAvgPrice) / sCoreAvgPrice) * 100.0 : 0.0;
+            cumRealizedPnL += pnl;
+            trades.push({{
+              date: currDate, side: "SELL", type: "SOXL코어", qty: sQty, price: c,
+              costBasis: sCoreAvgPrice, pnl: pnl, retPct: retPct, cumPnL: cumRealizedPnL,
+              reason: disp200 >= 1.60 ? `SOXL 코어 과열 익절` : "SOXL 모멘텀 코어 축소"
+            }});
+            sCoreQty -= sQty;
+            if (sCoreQty === 0) sCoreAvgPrice = 0.0;
+          }}
         }}
 
         const targetVal = totalEquity * targetRatio;
@@ -785,9 +829,9 @@ def main():
           }}
         }}
 
-        const totHolding = gridQty + runnerQty;
+        const totHolding = sCoreQty + gridQty + runnerQty;
         const eq = cash + anchorQty * tc + totHolding * c;
-        const totAvg = totHolding > 0 ? ((gridQty * gridAvgPrice) + (runnerQty * runnerAvgPrice)) / totHolding : 0.0;
+        const totAvg = totHolding > 0 ? ((sCoreQty * sCoreAvgPrice) + (gridQty * gridAvgPrice) + (runnerQty * runnerAvgPrice)) / totHolding : 0.0;
         const retVsAvg = totAvg > 0 ? ((c - totAvg) / totAvg) * 100.0 : 0.0;
 
         daily.push({{
@@ -826,6 +870,8 @@ def main():
         cash,
         anchorQty,
         anchorAvgPrice,
+        sCoreQty,
+        momSoxlCore,
         gridQty,
         gridAvgPrice,
         runnerQty,
@@ -842,7 +888,7 @@ def main():
         bearSplit,
         bullTarget,
         bearTarget,
-        totalEquity: cash + anchorQty * lastBar[6] + (gridQty + runnerQty) * lastBar[1]
+        totalEquity: cash + anchorQty * lastBar[6] + (sCoreQty + gridQty + runnerQty) * lastBar[1]
       }};
 
       return {{ trades, daily, cycles, maxDD, overheatTrims, reversionGateBlocks, nextDayState }};
@@ -886,10 +932,17 @@ def main():
         `);
       }};
 
-      // 1. Long-term TQQQ Core Order
-      let tgtTqqqRatio = tBull ? st.bullTqqq : (!tBear && st.anchorQty > 0 ? st.bullTqqq * 0.5 : st.bearTqqq);
+      // 1. Momentum Core (SOXL) + Long-term TQQQ Core Order
+      const soxlStronger = isBull && st.disp200 > st.tqqqDisp200;
+      let tgtSoxlCoreRatio = soxlStronger ? (st.momSoxlCore || 0.25) : 0.0;
+      if (st.disp200 >= 1.60 && (st.sCoreQty || 0) > 0) tgtSoxlCoreRatio *= 0.70;
+      if (tgtSoxlCoreRatio > 0 || (st.sCoreQty || 0) > 0) {{
+        addCard("SOXL 코어", "bg-indigo-100 text-indigo-800 border-indigo-200", soxlStronger ? "SOXL 모멘텀 코어 활성" : "SOXL 모멘텀 코어 축소", `목표 비중 ${{(tgtSoxlCoreRatio*100).toFixed(0)}}% (200d 이격 비교)`, `${{(st.sCoreQty || 0).toLocaleString()}}주`, soxlStronger ? "반도체 주도장 -> 코어 25% 병행" : "모멘텀 약화 -> 비중 축소");
+      }}
+
+      let tgtTqqqRatio = tBull ? (st.bullTqqq - tgtSoxlCoreRatio) : (!tBear && st.anchorQty > 0 ? st.bullTqqq * 0.5 : st.bearTqqq);
       if (tBull && !isBear) {{
-        const soxlVal = (st.gridQty + st.runnerQty) * st.close;
+        const soxlVal = ((st.sCoreQty || 0) + st.gridQty + st.runnerQty) * st.close;
         tgtTqqqRatio = Math.max(tgtTqqqRatio, Math.max(0.0, st.parkCap - soxlVal / st.totalEquity));
       }}
       if (st.tqqqDisp200 >= 1.60 && st.anchorQty > 0) tgtTqqqRatio *= 0.75;
