@@ -628,7 +628,7 @@
         const sBull = close >= sma200 && close >= sma50;
         const sDisp = sma200 > 0 ? close / sma200 : 1.0;
         const tDisp = tSma200 > 0 ? tqqqPrice / tSma200 : 1.0;
-        const soxlStronger = sBull && sDisp > tDisp;
+        const soxlStronger = sBull && sDisp > tDisp * 1.05;
         const momCore = soxlStronger ? 0.25 : 0.0;
         let tgtTqqqRatio = tBull ? (0.55 - momCore) : (!tBear && tqqqQty > 0 ? 0.275 : 0.05);
         if (tBull && !sBear && totalEquity > 0) {

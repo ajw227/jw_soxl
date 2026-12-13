@@ -449,8 +449,8 @@
         const totalEquity = cash + anchorQty * tc + (sCoreQty + gridQty + runnerQty) * c;
         const investedGrid = gridQty * gridAvgPrice;
 
-        // 1. Momentum Core Split (SOXL 주도장 시 코어 25% SOXL 병행) + Long-term TQQQ Core
-        const soxlStronger = isBull && disp200 > tDisp;
+        // 1. Momentum Core Split (SOXL 주도장 시 코어 25% SOXL 병행, 5% 버퍼) + Long-term TQQQ Core
+        const soxlStronger = isBull && disp200 > tDisp * 1.05;
         let tgtSoxlCoreRatio = soxlStronger ? momSoxlCore : 0.0;
         if (disp200 >= 1.60 && sCoreQty > 0) tgtSoxlCoreRatio *= 0.70;
 
@@ -570,7 +570,7 @@
                 costBasis: gridAvgPrice, pnl: pnl, retPct: gainPct, cumPnL: cumRealizedPnL,
                 reason: `그리드 목표 익절 (+${gainPct.toFixed(1)}%)`
               });
-              const keepRunner = isBull ? Math.floor(gridQty * 0.20) : 0;
+              const keepRunner = 0;
               gridQty = 0;
               gridAvgPrice = 0.0;
               if (keepRunner > 0 && cash >= keepRunner * c) {
@@ -893,8 +893,8 @@
         `);
       };
 
-      // 1. Momentum Core (SOXL) + Long-term TQQQ Core Order
-      const soxlStronger = isBull && st.disp200 > st.tqqqDisp200;
+      // 1. Momentum Core (SOXL, 5% 버퍼) + Long-term TQQQ Core Order
+      const soxlStronger = isBull && st.disp200 > st.tqqqDisp200 * 1.05;
       let tgtSoxlCoreRatio = soxlStronger ? (st.momSoxlCore || 0.25) : 0.0;
       if (st.disp200 >= 1.60 && (st.sCoreQty || 0) > 0) tgtSoxlCoreRatio *= 0.70;
       if (tgtSoxlCoreRatio > 0 || (st.sCoreQty || 0) > 0) {
