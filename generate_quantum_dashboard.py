@@ -550,45 +550,7 @@ def main():
           }}
         }}
 
-        const targetVal = totalEquity * targetRatio;
-        const currentVal = anchorQty * tc;
-
-        if (targetVal > currentVal * 1.10) {{
-          const diff = Math.min(targetVal - currentVal, totalEquity * 0.10);
-          const bQty = Math.floor(diff / tc);
-          if (bQty > 0 && cash >= bQty * tc) {{
-            const cost = bQty * tc;
-            cash -= cost;
-            anchorAvgPrice = (anchorAvgPrice * anchorQty + cost) / (anchorQty + bQty);
-            anchorQty += bQty;
-            trades.push({{
-              date: currDate, side: "BUY", type: "TQQQ", qty: bQty, price: tc,
-              costBasis: anchorAvgPrice, pnl: 0.0, retPct: 0.0, cumPnL: cumRealizedPnL,
-              reason: "TQQQ 코어/파킹 매수"
-            }});
-          }}
-        }} else if (targetVal < currentVal * 0.90 && anchorQty > 0) {{
-          let sQty = targetRatio === 0.0
-            ? Math.min(Math.floor(anchorQty * 0.40) + 1, anchorQty)
-            : Math.min(Math.floor((currentVal - targetVal) / tc), Math.floor(anchorQty * 0.40));
-          if (sQty > 0) {{
-            const proceeds = sQty * tc;
-            cash += proceeds;
-            const pnl = (tc - anchorAvgPrice) * sQty;
-            const retPct = anchorAvgPrice > 0 ? ((tc - anchorAvgPrice) / anchorAvgPrice) * 100.0 : 0.0;
-            cumRealizedPnL += pnl;
-            const sellReason = tDisp >= 1.60 ? `TQQQ 과열 분할 익절 (이격도 ${{tDisp.toFixed(2)}})` : (tBear ? "TQQQ 하락장 현금화" : "TQQQ 비중 조절");
-            if (tDisp >= 1.60) overheatTrims++;
-            trades.push({{
-              date: currDate, side: "SELL", type: "TQQQ", qty: sQty, price: tc,
-              costBasis: anchorAvgPrice, pnl: pnl, retPct: retPct, cumPnL: cumRealizedPnL,
-              reason: sellReason
-            }});
-            anchorQty -= sQty;
-            if (anchorQty === 0) anchorAvgPrice = 0.0;
-          }}
-        }}
-
+        let soldTqqqToday = false;
         const ensureCashForGrid = (needed) => {{
           if (cash >= needed || anchorQty === 0) return;
           if (!tBull || isBear || anchorQty * tc > totalEquity * bullTqqq * 0.5) {{
@@ -606,6 +568,7 @@ def main():
               }});
               anchorQty -= sellT;
               if (anchorQty === 0) anchorAvgPrice = 0.0;
+              soldTqqqToday = true;
             }}
           }}
         }};
@@ -667,7 +630,7 @@ def main():
                 runnerPeak = c;
               }}
               cycles += 1;
-              gridSeed = (cash + anchorQty * tc + runnerQty * c) * (isBear ? bearGridCap : bullGridCap);
+              gridSeed = (cash + anchorQty * tc + (sCoreQty + runnerQty) * c) * (isBear ? bearGridCap : bullGridCap);
             }} else {{
               if (c >= priceStar) {{
                 const qCut = Math.max(1, Math.floor(gridQty * 0.25));
@@ -686,7 +649,7 @@ def main():
                   if (gridQty === 0) {{
                     gridAvgPrice = 0.0;
                     cycles += 1;
-                    gridSeed = (cash + anchorQty * tc + runnerQty * c) * (isBear ? bearGridCap : bullGridCap);
+                    gridSeed = (cash + anchorQty * tc + (sCoreQty + runnerQty) * c) * (isBear ? bearGridCap : bullGridCap);
                   }}
                 }}
               }}
@@ -795,7 +758,7 @@ def main():
             if (gridQty === 0) {{
               gridAvgPrice = 0.0;
               cycles += 1;
-              gridSeed = (cash + anchorQty * tc + runnerQty * c) * (isBear ? bearGridCap : bullGridCap);
+              gridSeed = (cash + anchorQty * tc + (sCoreQty + runnerQty) * c) * (isBear ? bearGridCap : bullGridCap);
             }}
           }} else if (c > sma5 && gridQty > 0) {{
             const sq = Math.max(1, Math.floor(gridQty / revDiv));
@@ -826,6 +789,54 @@ def main():
                 }});
               }}
             }}
+          }}
+        }}
+
+        // 4. TQQQ Core / Idle-Cash Parking (runs after SOXL Grid to avoid same-day round-trips)
+        let postTqqqRatio = tBull ? (bullTqqq - tgtSoxlCoreRatio) : (!tBear && anchorQty > 0 ? bullTqqq * 0.5 : bearTqqq);
+        if (tBull && !isBear) {{
+          const eqNow = cash + anchorQty * tc + (sCoreQty + gridQty + runnerQty) * c;
+          const soxlValNow = (sCoreQty + gridQty + runnerQty) * c;
+          postTqqqRatio = Math.max(postTqqqRatio, Math.max(0.0, parkCap - soxlValNow / eqNow));
+        }}
+        if (tDisp >= 1.60 && anchorQty > 0) postTqqqRatio *= 0.75;
+        const eqForTqqq = cash + anchorQty * tc + (sCoreQty + gridQty + runnerQty) * c;
+        const targetVal = eqForTqqq * postTqqqRatio;
+        const currentVal = anchorQty * tc;
+
+        if (!soldTqqqToday && targetVal > currentVal * 1.10) {{
+          const diff = Math.min(targetVal - currentVal, eqForTqqq * 0.10);
+          const bQty = Math.floor(diff / tc);
+          if (bQty > 0 && cash >= bQty * tc) {{
+            const cost = bQty * tc;
+            cash -= cost;
+            anchorAvgPrice = (anchorAvgPrice * anchorQty + cost) / (anchorQty + bQty);
+            anchorQty += bQty;
+            trades.push({{
+              date: currDate, side: "BUY", type: "TQQQ", qty: bQty, price: tc,
+              costBasis: anchorAvgPrice, pnl: 0.0, retPct: 0.0, cumPnL: cumRealizedPnL,
+              reason: "TQQQ 코어/파킹 매수"
+            }});
+          }}
+        }} else if (targetVal < currentVal * 0.90 && anchorQty > 0) {{
+          let sQty = postTqqqRatio === 0.0
+            ? Math.min(Math.floor(anchorQty * 0.40) + 1, anchorQty)
+            : Math.min(Math.floor((currentVal - targetVal) / tc), Math.floor(anchorQty * 0.40));
+          if (sQty > 0) {{
+            const proceeds = sQty * tc;
+            cash += proceeds;
+            const pnl = (tc - anchorAvgPrice) * sQty;
+            const retPct = anchorAvgPrice > 0 ? ((tc - anchorAvgPrice) / anchorAvgPrice) * 100.0 : 0.0;
+            cumRealizedPnL += pnl;
+            const sellReason = tDisp >= 1.60 ? `TQQQ 과열 분할 익절 (이격도 ${{tDisp.toFixed(2)}})` : (tBear ? "TQQQ 하락장 현금화" : "TQQQ 비중 조절");
+            if (tDisp >= 1.60) overheatTrims++;
+            trades.push({{
+              date: currDate, side: "SELL", type: "TQQQ", qty: sQty, price: tc,
+              costBasis: anchorAvgPrice, pnl: pnl, retPct: retPct, cumPnL: cumRealizedPnL,
+              reason: sellReason
+            }});
+            anchorQty -= sQty;
+            if (anchorQty === 0) anchorAvgPrice = 0.0;
           }}
         }}
 
