@@ -516,7 +516,7 @@ def main():
         // 1A. Rebalance SOXL Momentum Core
         const tgtSVal = totalEquity * tgtSoxlCoreRatio;
         const curSVal = sCoreQty * c;
-        if (tgtSVal > curSVal * 1.12) {{
+        if (tgtSVal > curSVal * 1.20) {{
           const diff = Math.min(tgtSVal - curSVal, totalEquity * 0.08);
           const bQty = Math.floor(diff / c);
           if (bQty > 0 && cash >= bQty * c) {{
@@ -530,7 +530,7 @@ def main():
               reason: "SOXL 모멘텀 코어 매수"
             }});
           }}
-        }} else if (tgtSVal < curSVal * 0.88 && sCoreQty > 0) {{
+        }} else if (tgtSVal < curSVal * 0.80 && sCoreQty > 0) {{
           let sQty = tgtSoxlCoreRatio === 0.0
             ? Math.min(Math.floor(sCoreQty * 0.40) + 1, sCoreQty)
             : Math.min(Math.floor((curSVal - tgtSVal) / c), Math.floor(sCoreQty * 0.40));
