@@ -9,25 +9,41 @@ import pandas as pd
 def main():
     csv_path = Path("data/SOXL_1d.csv")
     df = pd.read_csv(csv_path)
-    df["datetime"] = pd.to_datetime(df["datetime"])
-    df = df.dropna(subset=["Close"]).drop_duplicates(subset=["datetime"], keep="last")
-    df = df.sort_values("datetime").reset_index(drop=True)
+    df["date"] = df["datetime"].astype(str).str[:10]
+    df["Close"] = pd.to_numeric(df["Close"], errors="coerce")
+    df = df.dropna(subset=["Close"]).drop_duplicates(subset=["date"], keep="last")
+    df = df.sort_values("date").reset_index(drop=True)
+
+    t_csv_path = Path("data/TQQQ_1d.csv")
+    df_t = pd.read_csv(t_csv_path)
+    df_t["date"] = df_t["datetime"].astype(str).str[:10]
+    df_t["tClose"] = pd.to_numeric(df_t["Close"], errors="coerce")
+    df_t = df_t.dropna(subset=["tClose"]).drop_duplicates(subset=["date"], keep="last")[["date", "tClose"]]
+
+    df = pd.merge(df, df_t, on="date", how="inner").sort_values("date").reset_index(drop=True)
     df["SMA200"] = df["Close"].rolling(200).mean().fillna(df["Close"])
     df["SMA50"] = df["Close"].rolling(50).mean().fillna(df["Close"])
     df["STD50"] = df["Close"].rolling(50).std().fillna(df["Close"] * 0.1)
     df["Z50"] = ((df["Close"] - df["SMA50"]) / df["STD50"]).fillna(0.0)
     df["Disparity200"] = (df["Close"] / df["SMA200"]).fillna(1.0)
+    df["tSMA200"] = df["tClose"].rolling(200).mean().fillna(df["tClose"])
+    df["tSMA50"] = df["tClose"].rolling(50).mean().fillna(df["tClose"])
+    df["tDisparity200"] = (df["tClose"] / df["tSMA200"]).fillna(1.0)
 
     # Extract all historical bars
     bars = []
     for _, r in df.iterrows():
         bars.append([
-            str(r["datetime"])[:10],
+            r["date"],
             round(float(r["Close"]), 4),
             round(float(r["SMA200"]), 4),
             round(float(r["SMA50"]), 4),
             round(float(r["Z50"]), 4),
-            round(float(r["Disparity200"]), 4)
+            round(float(r["Disparity200"]), 4),
+            round(float(r["tClose"]), 4),
+            round(float(r["tSMA200"]), 4),
+            round(float(r["tSMA50"]), 4),
+            round(float(r["tDisparity200"]), 4),
         ])
 
     json_bars = json.dumps(bars)
@@ -328,7 +344,7 @@ def main():
             <tr>
               <th class="py-2.5 px-3">일자</th>
               <th class="py-2.5 px-3 text-right">SOXL 종가</th>
-              <th class="py-2.5 px-3 text-right">앵커(코어)</th>
+              <th class="py-2.5 px-3 text-right">TQQQ 코어</th>
               <th class="py-2.5 px-3 text-right">그리드</th>
               <th class="py-2.5 px-3 text-right">총 수량</th>
               <th class="py-2.5 px-3 text-right">통합 평단가</th>
@@ -408,33 +424,35 @@ def main():
     }}
 
     // -------------------------------------------------------------
-    // Core Quantum Hysteresis Simulation Engine
+    // Dual Quant V4 (Long-term TQQQ Core + Short-term SOXL Grid/Reverse)
     // -------------------------------------------------------------
     function runQuantumEngine(bars, initialCapital) {{
       let cash = initialCapital;
-      let anchorQty = 0;
+      let anchorQty = 0; // TQQQ Core Shares
       let anchorAvgPrice = 0.0;
-      let gridQty = 0;
+      let gridQty = 0;   // SOXL Grid Shares
       let gridAvgPrice = 0.0;
-      let runnerQty = 0;
+      let runnerQty = 0; // SOXL Runner Shares
       let runnerAvgPrice = 0.0;
       let runnerPeak = 0.0;
 
-      const bullAnchor = 0.50;
-      const bearGridCap = 0.70;
+      const bullTqqq = 0.55;
+      const bearTqqq = 0.05;
+      const bullGridCap = 0.55;
+      const bearGridCap = 0.65;
+      const parkCap = 0.92;
       const bullSplit = 16;
       const bearSplit = 28;
       const bullTarget = 22.0;
       const bearTarget = 18.0;
 
-      let gridSeed = initialCapital * (1.0 - bullAnchor);
+      let gridSeed = initialCapital * bullGridCap;
       let reverseMode = false;
       let reverseFirstDay = false;
       let cycleSplits = bullSplit;
       let cycleTarget = bullTarget;
-      let bullStreak = 0;
-      let bearStreak = 0;
-      let smoothRegime = "MID";
+      let sBullStreak = 0, sBearStreak = 0, smoothRegime = "MID";
+      let tBullStreak = 0, tBearStreak = 0, tRegime = "MID";
 
       let cycles = 0;
       let overheatTrims = 0;
@@ -445,7 +463,7 @@ def main():
       let cumRealizedPnL = 0.0;
 
       for (let i = 0; i < bars.length; i++) {{
-        const [currDate, c, sma200, sma50, z50, disp200] = bars[i];
+        const [currDate, c, sma200, sma50, z50, disp200, tc, t200, t50, tDisp] = bars[i];
         let sma5 = c;
         if (i >= 5) {{
           let s5 = 0.0;
@@ -453,57 +471,72 @@ def main():
           sma5 = s5 / 5.0;
         }}
 
-        const rawBull = c >= sma200 && c >= sma50;
-        const rawBear = c < sma200 * 0.95;
-        if (rawBull) {{ bullStreak++; bearStreak = 0; }}
-        else if (rawBear) {{ bearStreak++; bullStreak = 0; }}
-        else {{ bullStreak = 0; bearStreak = 0; }}
+        const tRawBull = tc >= t200 && tc >= t50;
+        const tRawBear = tc < t200 * 0.96;
+        if (tRawBull) {{ tBullStreak++; tBearStreak = 0; }}
+        else if (tRawBear) {{ tBearStreak++; tBullStreak = 0; }}
+        else {{ tBullStreak = 0; tBearStreak = 0; }}
+        if (tBullStreak >= 2) tRegime = "BULL";
+        else if (tBearStreak >= 2) tRegime = "BEAR";
+        else if (!tRawBull && !tRawBear) tRegime = "MID";
 
-        if (bullStreak >= 2) smoothRegime = "BULL";
-        else if (bearStreak >= 2) smoothRegime = "BEAR";
-        else if (!rawBull && !rawBear) smoothRegime = "MID";
+        const sRawBull = c >= sma200 && c >= sma50;
+        const sRawBear = c < sma200 * 0.95;
+        if (sRawBull) {{ sBullStreak++; sBearStreak = 0; }}
+        else if (sRawBear) {{ sBearStreak++; sBullStreak = 0; }}
+        else {{ sBullStreak = 0; sBearStreak = 0; }}
+        if (sBullStreak >= 2) smoothRegime = "BULL";
+        else if (sBearStreak >= 2) smoothRegime = "BEAR";
+        else if (!sRawBull && !sRawBear) smoothRegime = "MID";
 
         const isBull = smoothRegime === "BULL";
         const isBear = smoothRegime === "BEAR";
-        const totalEquity = cash + (anchorQty + gridQty + runnerQty) * c;
+        const tBull = tRegime === "BULL";
+        const tBear = tRegime === "BEAR";
+        const totalEquity = cash + anchorQty * tc + (gridQty + runnerQty) * c;
+        const investedGrid = gridQty * gridAvgPrice;
 
-        // 1. Regime-Adaptive Anchor (2일 확인 + 과열 분할 익절)
-        let targetRatio = isBull ? bullAnchor : (!isBear && anchorQty > 0 ? bullAnchor * 0.5 : 0.0);
-        if (disp200 >= 1.60 && anchorQty > 0) {{
-          targetRatio *= 0.70;
+        // 1. Long-term TQQQ Core + Idle-Cash Parking
+        let targetRatio = tBull ? bullTqqq : (!tBear && anchorQty > 0 ? bullTqqq * 0.5 : bearTqqq);
+        if (tBull && !isBear) {{
+          const soxlVal = (gridQty + runnerQty) * c;
+          targetRatio = Math.max(targetRatio, Math.max(0.0, parkCap - soxlVal / totalEquity));
+        }}
+        if (tDisp >= 1.60 && anchorQty > 0) {{
+          targetRatio *= 0.75;
         }}
 
         const targetVal = totalEquity * targetRatio;
-        const currentVal = anchorQty * c;
+        const currentVal = anchorQty * tc;
 
-        if (targetVal > currentVal * 1.12) {{
-          const diff = Math.min(targetVal - currentVal, totalEquity * 0.06);
-          const bQty = Math.floor(diff / c);
-          if (bQty > 0 && cash >= bQty * c) {{
-            const cost = bQty * c;
+        if (targetVal > currentVal * 1.10) {{
+          const diff = Math.min(targetVal - currentVal, totalEquity * 0.10);
+          const bQty = Math.floor(diff / tc);
+          if (bQty > 0 && cash >= bQty * tc) {{
+            const cost = bQty * tc;
             cash -= cost;
             anchorAvgPrice = (anchorAvgPrice * anchorQty + cost) / (anchorQty + bQty);
             anchorQty += bQty;
             trades.push({{
-              date: currDate, side: "BUY", type: "ANCHOR", qty: bQty, price: c,
+              date: currDate, side: "BUY", type: "TQQQ", qty: bQty, price: tc,
               costBasis: anchorAvgPrice, pnl: 0.0, retPct: 0.0, cumPnL: cumRealizedPnL,
-              reason: "앵커 점진 보충"
+              reason: "TQQQ 코어/파킹 매수"
             }});
           }}
-        }} else if (targetVal < currentVal * 0.88 && anchorQty > 0) {{
+        }} else if (targetVal < currentVal * 0.90 && anchorQty > 0) {{
           let sQty = targetRatio === 0.0
-            ? Math.min(Math.floor(anchorQty * 0.35) + 1, anchorQty)
-            : Math.min(Math.floor((currentVal - targetVal) / c), Math.floor(anchorQty * 0.35));
+            ? Math.min(Math.floor(anchorQty * 0.40) + 1, anchorQty)
+            : Math.min(Math.floor((currentVal - targetVal) / tc), Math.floor(anchorQty * 0.40));
           if (sQty > 0) {{
-            const proceeds = sQty * c;
+            const proceeds = sQty * tc;
             cash += proceeds;
-            const pnl = (c - anchorAvgPrice) * sQty;
-            const retPct = anchorAvgPrice > 0 ? ((c - anchorAvgPrice) / anchorAvgPrice) * 100.0 : 0.0;
+            const pnl = (tc - anchorAvgPrice) * sQty;
+            const retPct = anchorAvgPrice > 0 ? ((tc - anchorAvgPrice) / anchorAvgPrice) * 100.0 : 0.0;
             cumRealizedPnL += pnl;
-            const sellReason = disp200 >= 1.60 ? `앵커 과열 분할 익절 (이격도 ${{disp200.toFixed(2)}})` : (isBear ? "하락장 앵커 방어 현금화" : "앵커 분할 축소");
-            if (disp200 >= 1.60) overheatTrims++;
+            const sellReason = tDisp >= 1.60 ? `TQQQ 과열 분할 익절 (이격도 ${{tDisp.toFixed(2)}})` : (tBear ? "TQQQ 하락장 현금화" : "TQQQ 비중 조절");
+            if (tDisp >= 1.60) overheatTrims++;
             trades.push({{
-              date: currDate, side: "SELL", type: "ANCHOR", qty: sQty, price: c,
+              date: currDate, side: "SELL", type: "TQQQ", qty: sQty, price: tc,
               costBasis: anchorAvgPrice, pnl: pnl, retPct: retPct, cumPnL: cumRealizedPnL,
               reason: sellReason
             }});
@@ -512,7 +545,28 @@ def main():
           }}
         }}
 
-        // 2. Runner Trailing Exit (-6.5%)
+        const ensureCashForGrid = (needed) => {{
+          if (cash >= needed || anchorQty === 0) return;
+          if (!tBull || isBear || anchorQty * tc > totalEquity * bullTqqq * 0.5) {{
+            const sellT = Math.min(anchorQty, Math.ceil((needed - cash) / tc));
+            if (sellT > 0) {{
+              const proceeds = sellT * tc;
+              cash += proceeds;
+              const pnl = (tc - anchorAvgPrice) * sellT;
+              const retPct = anchorAvgPrice > 0 ? ((tc - anchorAvgPrice) / anchorAvgPrice) * 100.0 : 0.0;
+              cumRealizedPnL += pnl;
+              trades.push({{
+                date: currDate, side: "SELL", type: "TQQQ", qty: sellT, price: tc,
+                costBasis: anchorAvgPrice, pnl: pnl, retPct: retPct, cumPnL: cumRealizedPnL,
+                reason: "섀넌 크로스 환전 (SOXL 저점 매수용)"
+              }});
+              anchorQty -= sellT;
+              if (anchorQty === 0) anchorAvgPrice = 0.0;
+            }}
+          }}
+        }};
+
+        // 2. SOXL Runner Trailing Exit (-6.5%)
         if (runnerQty > 0) {{
           if (c > runnerPeak) runnerPeak = c;
           const dropPct = ((runnerPeak - c) / runnerPeak) * 100.0;
@@ -533,14 +587,14 @@ def main():
           }}
         }}
 
-        // 3. Compounding Grid + Cycle Lock + 5-day SMA Reverse Mode
+        // 3. SOXL Compounding Grid + Cycle Lock + 5-day SMA Reverse Mode
         const splits = cycleSplits;
         const targetPct = cycleTarget;
-        const maxGridCap = totalEquity * (isBear ? bearGridCap : (1.0 - targetRatio));
+        const maxGridCap = totalEquity * (isBear ? bearGridCap : bullGridCap);
         const gridUnit = gridSeed / splits;
-        const investedGrid = gridQty * gridAvgPrice;
         const T = gridUnit > 0 ? investedGrid / gridUnit : 0.0;
-        const availGridCash = Math.max(0.0, Math.min(cash, maxGridCap - investedGrid));
+        const liquidPool = cash + anchorQty * tc * 0.5;
+        const availGridCash = Math.max(0.0, Math.min(liquidPool, maxGridCap - investedGrid));
 
         if (!reverseMode) {{
           if (gridQty > 0) {{
@@ -569,7 +623,7 @@ def main():
                 runnerPeak = c;
               }}
               cycles += 1;
-              gridSeed = (cash + (anchorQty + runnerQty) * c) * (isBear ? bearGridCap : (1.0 - bullAnchor));
+              gridSeed = (cash + anchorQty * tc + runnerQty * c) * (isBear ? bearGridCap : bullGridCap);
             }} else {{
               if (c >= priceStar) {{
                 const qCut = Math.max(1, Math.floor(gridQty * 0.25));
@@ -588,7 +642,7 @@ def main():
                   if (gridQty === 0) {{
                     gridAvgPrice = 0.0;
                     cycles += 1;
-                    gridSeed = (cash + (anchorQty + runnerQty) * c) * (isBear ? bearGridCap : (1.0 - bullAnchor));
+                    gridSeed = (cash + anchorQty * tc + runnerQty * c) * (isBear ? bearGridCap : bullGridCap);
                   }}
                 }}
               }}
@@ -603,44 +657,53 @@ def main():
                   const half = dynUnit / 2.0;
                   if (c <= gridAvgPrice) {{
                     const b1 = Math.floor(half / c);
-                    if (b1 > 0 && cash >= b1 * c) {{
-                      const cost = b1 * c;
-                      cash -= cost;
-                      gridAvgPrice = (gridAvgPrice * gridQty + cost) / (gridQty + b1);
-                      gridQty += b1;
-                      trades.push({{
-                        date: currDate, side: "BUY", type: "GRID", qty: b1, price: c,
-                        costBasis: gridAvgPrice, pnl: 0.0, retPct: 0.0, cumPnL: cumRealizedPnL,
-                        reason: "평단 LOC 분할 매수"
-                      }});
+                    if (b1 > 0) {{
+                      ensureCashForGrid(b1 * c);
+                      if (cash >= b1 * c) {{
+                        const cost = b1 * c;
+                        cash -= cost;
+                        gridAvgPrice = (gridAvgPrice * gridQty + cost) / (gridQty + b1);
+                        gridQty += b1;
+                        trades.push({{
+                          date: currDate, side: "BUY", type: "GRID", qty: b1, price: c,
+                          costBasis: gridAvgPrice, pnl: 0.0, retPct: 0.0, cumPnL: cumRealizedPnL,
+                          reason: "평단 LOC 분할 매수"
+                        }});
+                      }}
                     }}
                   }}
                   if (c <= priceStar) {{
                     const b2 = Math.floor(half / c);
-                    if (b2 > 0 && cash >= b2 * c) {{
-                      const cost = b2 * c;
-                      cash -= cost;
-                      gridAvgPrice = (gridAvgPrice * gridQty + cost) / (gridQty + b2);
-                      gridQty += b2;
-                      trades.push({{
-                        date: currDate, side: "BUY", type: "GRID", qty: b2, price: c,
-                        costBasis: gridAvgPrice, pnl: 0.0, retPct: 0.0, cumPnL: cumRealizedPnL,
-                        reason: "별률 LOC 분할 매수"
-                      }});
+                    if (b2 > 0) {{
+                      ensureCashForGrid(b2 * c);
+                      if (cash >= b2 * c) {{
+                        const cost = b2 * c;
+                        cash -= cost;
+                        gridAvgPrice = (gridAvgPrice * gridQty + cost) / (gridQty + b2);
+                        gridQty += b2;
+                        trades.push({{
+                          date: currDate, side: "BUY", type: "GRID", qty: b2, price: c,
+                          costBasis: gridAvgPrice, pnl: 0.0, retPct: 0.0, cumPnL: cumRealizedPnL,
+                          reason: "별률 LOC 분할 매수"
+                        }});
+                      }}
                     }}
                   }}
                 }} else if (c <= priceStar) {{
                   const b = Math.floor(dynUnit / c);
-                  if (b > 0 && cash >= b * c) {{
-                    const cost = b * c;
-                    cash -= cost;
-                    gridAvgPrice = (gridAvgPrice * gridQty + cost) / (gridQty + b);
-                    gridQty += b;
-                    trades.push({{
-                      date: currDate, side: "BUY", type: "GRID", qty: b, price: c,
-                      costBasis: gridAvgPrice, pnl: 0.0, retPct: 0.0, cumPnL: cumRealizedPnL,
-                      reason: "후반 별률 LOC 매수"
-                    }});
+                  if (b > 0) {{
+                    ensureCashForGrid(b * c);
+                    if (cash >= b * c) {{
+                      const cost = b * c;
+                      cash -= cost;
+                      gridAvgPrice = (gridAvgPrice * gridQty + cost) / (gridQty + b);
+                      gridQty += b;
+                      trades.push({{
+                        date: currDate, side: "BUY", type: "GRID", qty: b, price: c,
+                        costBasis: gridAvgPrice, pnl: 0.0, retPct: 0.0, cumPnL: cumRealizedPnL,
+                        reason: "후반 별률 LOC 매수"
+                      }});
+                    }}
                   }}
                 }}
               }}
@@ -648,18 +711,21 @@ def main():
           }} else {{
             cycleSplits = isBear ? bearSplit : bullSplit;
             cycleTarget = isBear ? bearTarget : bullTarget;
-            gridSeed = totalEquity * (isBear ? bearGridCap : (1.0 - bullAnchor));
-            const b = Math.floor(Math.min(cash, gridSeed / cycleSplits) / c);
-            if (b > 0 && cash >= b * c) {{
-              const cost = b * c;
-              cash -= cost;
-              gridQty = b;
-              gridAvgPrice = c;
-              trades.push({{
-                date: currDate, side: "BUY", type: "GRID", qty: b, price: c,
-                costBasis: gridAvgPrice, pnl: 0.0, retPct: 0.0, cumPnL: cumRealizedPnL,
-                reason: isBear ? "하락장 28분할 1회차 매수" : "상승장 16분할 1회차 매수"
-              }});
+            gridSeed = totalEquity * (isBear ? bearGridCap : bullGridCap);
+            const b = Math.floor(Math.min(availGridCash, gridSeed / cycleSplits) / c);
+            if (b > 0) {{
+              ensureCashForGrid(b * c);
+              if (cash >= b * c) {{
+                const cost = b * c;
+                cash -= cost;
+                gridQty = b;
+                gridAvgPrice = c;
+                trades.push({{
+                  date: currDate, side: "BUY", type: "GRID", qty: b, price: c,
+                  costBasis: gridAvgPrice, pnl: 0.0, retPct: 0.0, cumPnL: cumRealizedPnL,
+                  reason: isBear ? "하락장 28분할 1회차 매수" : "상승장 16분할 1회차 매수"
+                }});
+              }}
             }}
           }}
         }} else {{
@@ -685,7 +751,7 @@ def main():
             if (gridQty === 0) {{
               gridAvgPrice = 0.0;
               cycles += 1;
-              gridSeed = (cash + (anchorQty + runnerQty) * c) * (isBear ? bearGridCap : (1.0 - bullAnchor));
+              gridSeed = (cash + anchorQty * tc + runnerQty * c) * (isBear ? bearGridCap : bullGridCap);
             }}
           }} else if (c > sma5 && gridQty > 0) {{
             const sq = Math.max(1, Math.floor(gridQty / revDiv));
@@ -700,29 +766,32 @@ def main():
               costBasis: gridAvgPrice, pnl: pnl, retPct: retPct, cumPnL: cumRealizedPnL,
               reason: "리버스 5일선 위 분할 매도"
             }});
-          }} else if (c <= sma5 && cash > c && availGridCash > c) {{
-            const b = Math.floor(Math.min(availGridCash, cash / 4.0) / c);
-            if (b > 0 && cash >= b * c) {{
-              const cost = b * c;
-              cash -= cost;
-              gridAvgPrice = (gridAvgPrice * gridQty + cost) / (gridQty + b);
-              gridQty += b;
-              trades.push({{
-                date: currDate, side: "BUY", type: "GRID", qty: b, price: c,
-                costBasis: gridAvgPrice, pnl: 0.0, retPct: 0.0, cumPnL: cumRealizedPnL,
-                reason: "리버스 5일선 아래 쿼터 매수"
-              }});
+          }} else if (c <= sma5 && availGridCash > c) {{
+            const b = Math.floor(Math.min(availGridCash, Math.max(cash, liquidPool) / 4.0) / c);
+            if (b > 0) {{
+              ensureCashForGrid(b * c);
+              if (cash >= b * c) {{
+                const cost = b * c;
+                cash -= cost;
+                gridAvgPrice = (gridAvgPrice * gridQty + cost) / (gridQty + b);
+                gridQty += b;
+                trades.push({{
+                  date: currDate, side: "BUY", type: "GRID", qty: b, price: c,
+                  costBasis: gridAvgPrice, pnl: 0.0, retPct: 0.0, cumPnL: cumRealizedPnL,
+                  reason: "리버스 5일선 아래 쿼터 매수"
+                }});
+              }}
             }}
           }}
         }}
 
-        const totHolding = anchorQty + gridQty + runnerQty;
-        const eq = cash + totHolding * c;
-        const totAvg = totHolding > 0 ? ((anchorQty * anchorAvgPrice) + (gridQty * gridAvgPrice) + (runnerQty * runnerAvgPrice)) / totHolding : 0.0;
+        const totHolding = gridQty + runnerQty;
+        const eq = cash + anchorQty * tc + totHolding * c;
+        const totAvg = totHolding > 0 ? ((gridQty * gridAvgPrice) + (runnerQty * runnerAvgPrice)) / totHolding : 0.0;
         const retVsAvg = totAvg > 0 ? ((c - totAvg) / totAvg) * 100.0 : 0.0;
 
         daily.push({{
-          date: currDate, close: c, cash: cash, anchorQty: anchorQty, anchorAvg: anchorAvgPrice,
+          date: currDate, close: c, tqqqClose: tc, cash: cash, anchorQty: anchorQty, anchorAvg: anchorAvgPrice,
           gridQty: gridQty, gridAvg: gridAvgPrice, runnerQty: runnerQty, totHolding: totHolding,
           totAvg: totAvg, retVsAvg: retVsAvg, equity: eq, cumPnL: cumRealizedPnL
         }});
@@ -748,8 +817,11 @@ def main():
         sma200: lastBar[2],
         sma50: lastBar[3],
         disp200: lastBar[5],
+        tqqqClose: lastBar[6],
+        tqqqDisp200: lastBar[9],
         nextSma5,
         smoothRegime,
+        tRegime,
         reverseMode,
         cash,
         anchorQty,
@@ -761,13 +833,16 @@ def main():
         cycleSplits,
         cycleTarget,
         gridSeed,
-        bullAnchor,
+        bullTqqq,
+        bearTqqq,
+        bullGridCap,
         bearGridCap,
+        parkCap,
         bullSplit,
         bearSplit,
         bullTarget,
         bearTarget,
-        totalEquity: cash + (anchorQty + gridQty + runnerQty) * lastBar[1]
+        totalEquity: cash + anchorQty * lastBar[6] + (gridQty + runnerQty) * lastBar[1]
       }};
 
       return {{ trades, daily, cycles, maxDD, overheatTrims, reversionGateBlocks, nextDayState }};
@@ -781,6 +856,8 @@ def main():
 
       const isBull = st.smoothRegime === "BULL";
       const isBear = st.smoothRegime === "BEAR";
+      const tBull = st.tRegime === "BULL";
+      const tBear = st.tRegime === "BEAR";
       badge.className = st.reverseMode
         ? "text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200"
         : (isBull
@@ -789,10 +866,10 @@ def main():
             ? "text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200"
             : "text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-700 border border-sky-200"));
       badge.textContent = st.reverseMode
-        ? `🔄 리버스 모드 (${{isBear ? "하락장" : "일반"}})`
-        : (isBull ? "📈 상승장 모드" : (isBear ? "📉 하락장 모드" : "⚖️ 중립 구간"));
+        ? `🔄 리버스 (${{isBear ? "SOXL 하락" : "SOXL 일반"}})`
+        : (isBull ? "📈 SOXL 상승" : (isBear ? "📉 SOXL 하락" : "⚖️ SOXL 중립"));
 
-      meta.textContent = `기준일 ${{st.lastDate}} ($${{st.close.toFixed(2)}}) · 5일선 $${{st.nextSma5.toFixed(2)}} · 가용현금 $${{Math.round(st.cash).toLocaleString()}}`;
+      meta.textContent = `${{st.lastDate}} · SOXL $${{st.close.toFixed(2)}} (5일선 $${{st.nextSma5.toFixed(2)}}) · TQQQ $${{st.tqqqClose.toFixed(2)}} · 현금 $${{Math.round(st.cash).toLocaleString()}}`;
 
       const cards = [];
       const addCard = (tag, tagCls, title, cond, qtyTxt, note) => {{
@@ -809,51 +886,58 @@ def main():
         `);
       }};
 
-      // 1. Anchor Order
-      let targetRatio = isBull ? st.bullAnchor : (!isBear && st.anchorQty > 0 ? st.bullAnchor * 0.5 : 0.0);
-      if (st.disp200 >= 1.60 && st.anchorQty > 0) targetRatio *= 0.70;
-      const targetVal = st.totalEquity * targetRatio;
-      const curAnchorVal = st.anchorQty * st.close;
-      if (targetVal > curAnchorVal * 1.12) {{
-        const bQty = Math.floor(Math.min(targetVal - curAnchorVal, st.totalEquity * 0.06) / st.close);
-        if (bQty > 0 && st.cash >= bQty * st.close) {{
-          addCard("ANCHOR 매수", "bg-sky-100 text-sky-800 border-sky-200", "앵커 점진 보충", `종가 부근 ($${{st.close.toFixed(2)}} 기준)`, `${{bQty.toLocaleString()}}주`, `목표 비중 ${{(targetRatio*100).toFixed(0)}}% 맞춤`);
+      // 1. Long-term TQQQ Core Order
+      let tgtTqqqRatio = tBull ? st.bullTqqq : (!tBear && st.anchorQty > 0 ? st.bullTqqq * 0.5 : st.bearTqqq);
+      if (tBull && !isBear) {{
+        const soxlVal = (st.gridQty + st.runnerQty) * st.close;
+        tgtTqqqRatio = Math.max(tgtTqqqRatio, Math.max(0.0, st.parkCap - soxlVal / st.totalEquity));
+      }}
+      if (st.tqqqDisp200 >= 1.60 && st.anchorQty > 0) tgtTqqqRatio *= 0.75;
+      const targetVal = st.totalEquity * tgtTqqqRatio;
+      const curTqqqVal = st.anchorQty * st.tqqqClose;
+      if (targetVal > curTqqqVal * 1.10) {{
+        const bQty = Math.floor(Math.min(targetVal - curTqqqVal, st.totalEquity * 0.10) / st.tqqqClose);
+        if (bQty > 0 && st.cash >= bQty * st.tqqqClose) {{
+          addCard("TQQQ 매수", "bg-sky-100 text-sky-800 border-sky-200", "TQQQ 코어/파킹 보충", `TQQQ 종가 부근 ($${{st.tqqqClose.toFixed(2)}})`, `${{bQty.toLocaleString()}}주`, `목표 비중 ${{(tgtTqqqRatio*100).toFixed(0)}}% 맞춤`);
         }}
-      }} else if (targetVal < curAnchorVal * 0.88 && st.anchorQty > 0) {{
-        const sQty = targetRatio === 0.0
-          ? Math.min(Math.floor(st.anchorQty * 0.35) + 1, st.anchorQty)
-          : Math.min(Math.floor((curAnchorVal - targetVal) / st.close), Math.floor(st.anchorQty * 0.35));
+      }} else if (targetVal < curTqqqVal * 0.90 && st.anchorQty > 0) {{
+        const sQty = tgtTqqqRatio === 0.0
+          ? Math.min(Math.floor(st.anchorQty * 0.40) + 1, st.anchorQty)
+          : Math.min(Math.floor((curTqqqVal - targetVal) / st.tqqqClose), Math.floor(st.anchorQty * 0.40));
         if (sQty > 0) {{
-          addCard("ANCHOR 매도", "bg-rose-100 text-rose-800 border-rose-200", "앵커 비중 축소", `종가 매도 ($${{st.close.toFixed(2)}} 기준)`, `${{sQty.toLocaleString()}}주`, `목표 비중 ${{(targetRatio*100).toFixed(0)}}% 축소`);
+          addCard("TQQQ 매도", "bg-rose-100 text-rose-800 border-rose-200", "TQQQ 비중 축소", `TQQQ 종가 매도 ($${{st.tqqqClose.toFixed(2)}})`, `${{sQty.toLocaleString()}}주`, `목표 비중 ${{(tgtTqqqRatio*100).toFixed(0)}}% 축소`);
         }}
+      }} else {{
+        addCard("TQQQ 유지", "bg-emerald-50 text-emerald-700 border-emerald-200", `TQQQ 코어 보유 중 (${{tBull ? "상승장" : (tBear ? "하락장" : "중립")}})`, `현재 비중 ${{(curTqqqVal/st.totalEquity*100).toFixed(1)}}%`, `${{st.anchorQty.toLocaleString()}}주`, `목표 비중 ${{(tgtTqqqRatio*100).toFixed(0)}}% 범위 내`);
       }}
 
       // 2. Runner Order
       if (st.runnerQty > 0) {{
         const stopPx = st.runnerPeak * 0.935;
-        addCard("RUNNER 감시", "bg-purple-100 text-purple-800 border-purple-200", "런너 트레일링 엑시트", `$${{stopPx.toFixed(2)}} 이하 시`, `${{st.runnerQty.toLocaleString()}}주`, `고점 $${{st.runnerPeak.toFixed(2)}} 대비 -6.5%`);
+        addCard("RUNNER 감시", "bg-purple-100 text-purple-800 border-purple-200", "SOXL 런너 트레일링", `$${{stopPx.toFixed(2)}} 이하 시`, `${{st.runnerQty.toLocaleString()}}주`, `고점 $${{st.runnerPeak.toFixed(2)}} 대비 -6.5%`);
       }}
 
-      // 3. Grid / Reverse Orders
-      const maxGridCap = st.totalEquity * (isBear ? st.bearGridCap : (1.0 - targetRatio));
+      // 3. SOXL Grid / Reverse Orders
+      const maxGridCap = st.totalEquity * (isBear ? st.bearGridCap : st.bullGridCap);
       const investedGrid = st.gridQty * st.gridAvgPrice;
-      const availGridCash = Math.max(0.0, Math.min(st.cash, maxGridCap - investedGrid));
+      const liquidPool = st.cash + st.anchorQty * st.tqqqClose * 0.5;
+      const availGridCash = Math.max(0.0, Math.min(liquidPool, maxGridCap - investedGrid));
 
       if (!st.reverseMode) {{
         if (st.gridQty === 0) {{
           const nextSplits = isBear ? st.bearSplit : st.bullSplit;
-          const nextSeed = st.totalEquity * (isBear ? st.bearGridCap : (1.0 - st.bullAnchor));
-          const bQty = Math.floor(Math.min(st.cash, nextSeed / nextSplits) / st.close);
-          addCard("GRID 신규 매수", "bg-sky-100 text-sky-800 border-sky-200", `${{nextSplits}}분할 1회차 진입`, `$${{st.close.toFixed(2)}} 부근 LOC`, `${{bQty.toLocaleString()}}주`, `1회 예산 $${{Math.round(nextSeed/nextSplits).toLocaleString()}}`);
+          const nextSeed = st.totalEquity * (isBear ? st.bearGridCap : st.bullGridCap);
+          const bQty = Math.floor(Math.min(availGridCash, nextSeed / nextSplits) / st.close);
+          addCard("SOXL 신규", "bg-sky-100 text-sky-800 border-sky-200", `SOXL ${{nextSplits}}분할 1회차`, `$${{st.close.toFixed(2)}} 부근 LOC`, `${{bQty.toLocaleString()}}주`, `1회 예산 $${{Math.round(nextSeed/nextSplits).toLocaleString()}}`);
         }} else {{
           const gridUnit = st.gridSeed / st.cycleSplits;
-          const T = gridUnit > 0 ? investedGrid / gridUnit : 0.0;
+          const T = gridUnit > 0 ? investedGrid / gridUnit : 0;
           const starPct = st.cycleTarget * (1.0 - (2.0 * T) / st.cycleSplits);
           const priceStar = st.gridAvgPrice * (1.0 + starPct / 100.0);
           const priceTarget = st.gridAvgPrice * (1.0 + st.cycleTarget / 100.0);
           const q25 = Math.max(1, Math.floor(st.gridQty * 0.25));
 
-          addCard("지정가 매도", "bg-purple-100 text-purple-800 border-purple-200", `그리드 목표 익절 (+${{st.cycleTarget.toFixed(0)}}%)`, `$${{priceTarget.toFixed(2)}} 이상`, `${{st.gridQty.toLocaleString()}}주`, `평단 $${{st.gridAvgPrice.toFixed(2)}} 기준`);
+          addCard("지정가 매도", "bg-purple-100 text-purple-800 border-purple-200", `SOXL 목표 익절 (+${{st.cycleTarget.toFixed(0)}}%)`, `$${{priceTarget.toFixed(2)}} 이상`, `${{st.gridQty.toLocaleString()}}주`, `평단 $${{st.gridAvgPrice.toFixed(2)}} 기준`);
           addCard("LOC 매도", "bg-pink-100 text-pink-800 border-pink-200", `별률 쿼터 매도 (${{starPct >= 0 ? "+" : ""}}${{starPct.toFixed(1)}}%)`, `$${{priceStar.toFixed(2)}} 이상 LOC`, `${{q25.toLocaleString()}}주`, `보유량의 25% 선제 매도`);
 
           const remT = st.cycleSplits - T;
@@ -875,11 +959,11 @@ def main():
           addCard("리버스 LOC 매도", "bg-pink-100 text-pink-800 border-pink-200", `5일선 위 1/${{revDiv}} 매도`, `$${{st.nextSma5.toFixed(2)}} 초과 시`, `${{sQty.toLocaleString()}}주`, `보유 ${{st.gridQty.toLocaleString()}}주 (평단 $${{st.gridAvgPrice.toFixed(2)}})`);
         }}
         if (availGridCash >= st.close) {{
-          const budget = Math.min(availGridCash, st.cash / 4.0);
+          const budget = Math.min(availGridCash, Math.max(st.cash, liquidPool) / 4.0);
           const bQty = Math.floor(budget / st.close);
           addCard("리버스 LOC 매수", "bg-sky-100 text-sky-800 border-sky-200", "5일선 이하 쿼터 매수", `$${{st.nextSma5.toFixed(2)}} 이하 시`, `약 ${{bQty.toLocaleString()}}주`, `예산 $${{Math.round(budget).toLocaleString()}} (잔금 1/4)`);
         }} else {{
-          addCard("매수 한도 잠금", "bg-amber-100 text-amber-800 border-amber-200", "그리드 70% 한도 도달", `현재 투입비중 ${{(investedGrid/st.totalEquity*100).toFixed(1)}}%`, `0주 대기`, `5일선($${{st.nextSma5.toFixed(2)}}) 상회 매도 대기`);
+          addCard("매수 한도 잠금", "bg-amber-100 text-amber-800 border-amber-200", "SOXL 한도 도달", `현재 투입비중 ${{(investedGrid/st.totalEquity*100).toFixed(1)}}%`, `0주 대기`, `5일선($${{st.nextSma5.toFixed(2)}}) 상회 매도 대기`);
         }}
       }}
 
@@ -1031,7 +1115,7 @@ def main():
       if (chartAllocInstance) chartAllocInstance.destroy();
 
       const cashPct = currentDaily.map(d => (d.cash / d.equity) * 100.0);
-      const anchorPct = currentDaily.map(d => ((d.anchorQty * d.close) / d.equity) * 100.0);
+      const anchorPct = currentDaily.map(d => ((d.anchorQty * (d.tqqqClose || d.close)) / d.equity) * 100.0);
       const gridPct = currentDaily.map(d => (((d.gridQty + d.runnerQty) * d.close) / d.equity) * 100.0);
 
       chartAllocInstance = new Chart(ctxAlloc, {{
@@ -1040,8 +1124,8 @@ def main():
           labels: labels,
           datasets: [
             {{ label: "현금 비중 (%)", data: cashPct, borderColor: "#10b981", backgroundColor: "rgba(16, 185, 129, 0.2)", fill: true, pointRadius: 0 }},
-            {{ label: "앵커 비중 (%)", data: anchorPct, borderColor: "#0ea5e9", backgroundColor: "rgba(14, 165, 233, 0.2)", fill: true, pointRadius: 0 }},
-            {{ label: "그리드 비중 (%)", data: gridPct, borderColor: "#ec4899", backgroundColor: "rgba(236, 72, 153, 0.2)", fill: true, pointRadius: 0 }}
+            {{ label: "TQQQ 코어 (%)", data: anchorPct, borderColor: "#0ea5e9", backgroundColor: "rgba(14, 165, 233, 0.2)", fill: true, pointRadius: 0 }},
+            {{ label: "SOXL 그리드 (%)", data: gridPct, borderColor: "#ec4899", backgroundColor: "rgba(236, 72, 153, 0.2)", fill: true, pointRadius: 0 }}
           ]
         }},
         options: {{

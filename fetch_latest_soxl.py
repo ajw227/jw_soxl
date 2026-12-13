@@ -47,11 +47,40 @@ def main():
     hist_sma50 = [round(sum(closes[max(0, i - 49):i + 1]) / min(50, i + 1), 2) for i in range(tail_start, n)]
     hist_sma200 = [round(sum(closes[max(0, i - 199):i + 1]) / min(200, i + 1), 2) for i in range(tail_start, n)]
 
+    tqqq_csv_path = base_dir / "data" / "TQQQ_1d.csv"
     tqqq_price = None
+    tqqq_sma50 = None
+    tqqq_sma200 = None
     try:
-        tqqq_hist = yf.Ticker("TQQQ").history(period="5d")
+        if tqqq_csv_path.exists():
+            df_t_old = pd.read_csv(tqqq_csv_path)
+            df_t_old["datetime"] = df_t_old["datetime"].astype(str).str.slice(0, 10)
+            df_t_old["Close"] = pd.to_numeric(df_t_old["Close"], errors="coerce")
+            df_t_old = df_t_old.dropna(subset=["Close"])
+            tqqq_hist = yf.Ticker("TQQQ").history(period="1mo")
+        else:
+            df_t_old = pd.DataFrame(columns=["datetime", "Close", "High", "Low", "Open", "Volume"])
+            tqqq_hist = yf.Ticker("TQQQ").history(start="2010-02-01")
+
         if not tqqq_hist.empty:
-            tqqq_price = round(float(tqqq_hist["Close"].dropna().iloc[-1]), 2)
+            tqqq_hist.index.name = "datetime"
+            df_t_new = tqqq_hist.reset_index()
+            df_t_new["datetime"] = df_t_new["datetime"].apply(lambda d: str(d)[:10])
+            cols = ["datetime", "Close", "High", "Low", "Open", "Volume"]
+            df_t_new = df_t_new[[c for c in cols if c in df_t_new.columns]]
+            df_t_new["Close"] = pd.to_numeric(df_t_new["Close"], errors="coerce")
+            df_t_new = df_t_new.dropna(subset=["Close"])
+            t_combined = pd.concat([df_t_old, df_t_new], ignore_index=True)
+        else:
+            t_combined = df_t_old
+
+        t_combined = t_combined.drop_duplicates(subset=["datetime"], keep="last").sort_values("datetime").reset_index(drop=True)
+        t_combined.to_csv(tqqq_csv_path, index=False)
+        t_closes = t_combined["Close"].astype(float).tolist()
+        if t_closes:
+            tqqq_price = round(t_closes[-1], 2)
+            tqqq_sma50 = round(sum(t_closes[-50:]) / len(t_closes[-50:]), 4)
+            tqqq_sma200 = round(sum(t_closes[-200:]) / len(t_closes[-200:]), 4)
     except Exception:
         pass
 
@@ -60,6 +89,8 @@ def main():
         "date": dates[-1],
         "price": round(closes[-1], 4),
         "tqqqPrice": tqqq_price,
+        "tqqqSma50": tqqq_sma50,
+        "tqqqSma200": tqqq_sma200,
         "sma50": round(sum(closes[-50:]) / len(closes[-50:]), 4),
         "sma200": round(sum(closes[-200:]) / len(closes[-200:]), 4),
         "history": {

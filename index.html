@@ -373,7 +373,7 @@
       saveAccounts();
       renderModeToggle();
       calculateOrders(false);
-      showToast(mode === "bear" ? "하락장 모드(28분할 · 목표 +18% · 비중 70%) 적용" : "보통 모드(16분할 · 목표 +22% · 비중 50%) 적용");
+      showToast(mode === "bear" ? "하락장 모드(28분할 · 목표 +18% · 비중 65%) 적용" : "보통 모드(16분할 · 목표 +22% · 비중 55%) 적용");
     }
 
     function saveAccounts() {
@@ -602,7 +602,7 @@
 
       const isBear = activeAcc && activeAcc.mode === "bear";
       const gridSplit = isBear ? 28 : 16;
-      const gridShare = isBear ? 0.7 : 0.5;
+      const gridShare = isBear ? 0.65 : 0.55;
       const gridTarget = isBear ? 18.0 : 22.0;
       const minStarRate = isBear ? -20.0 : -20.0;
       const unitBudget = (capital * gridShare) / gridSplit;
@@ -617,6 +617,48 @@
       const orders = [];
       let cashAfterBuyVal = effectiveCash;
       let cashAfterSellVal = effectiveCash;
+
+      // Dual V4: TQQQ Core / Parking status card when TQQQ market data or qty exists
+      if (tqqqPrice > 0 && (tqqqQty > 0 || window._tqqqSma200)) {
+        const tSma50 = window._tqqqSma50 || tqqqPrice;
+        const tSma200 = window._tqqqSma200 || tqqqPrice;
+        const tBull = tqqqPrice >= tSma200 && tqqqPrice >= tSma50;
+        const tBear = tqqqPrice < tSma200 * 0.96;
+        const sBear = close < sma200 * 0.95;
+        let tgtTqqqRatio = tBull ? 0.55 : (!tBear && tqqqQty > 0 ? 0.275 : 0.05);
+        if (tBull && !sBear && totalEquity > 0) {
+          tgtTqqqRatio = Math.max(tgtTqqqRatio, Math.max(0.0, 0.92 - stockVal / totalEquity));
+        }
+        const tgtTqqqVal = totalEquity * tgtTqqqRatio;
+        const diffVal = tgtTqqqVal - tqqqVal;
+        if (diffVal > totalEquity * 0.05 && cash >= tqqqPrice) {
+          const bTqqq = Math.floor(Math.min(diffVal, cash, totalEquity * 0.10) / tqqqPrice);
+          if (bTqqq > 0) {
+            orders.push({
+              type: "BUY", side: "BUY", orderType: "TQQQ 코어",
+              rawQty: bTqqq, rawPrice: tqqqPrice.toFixed(2),
+              badge: "TQQQ 파킹 매수", badgeColor: "bg-emerald-100 text-emerald-800 border-emerald-200",
+              title: `TQQQ 코어 보충 (목표 ${(tgtTqqqRatio * 100).toFixed(0)}%)`,
+              priceStr: `$${tqqqPrice.toFixed(2)} 부근`, qtyStr: `${bTqqq.toLocaleString()} 주`,
+              amountStr: `$${Math.round(bTqqq * tqqqPrice).toLocaleString()}`,
+              reason: "유휴 현금을 TQQQ 상승장 코어에 파킹합니다.",
+              copyText: `[TQQQ 매수] $${tqqqPrice.toFixed(2)} / ${bTqqq}주`
+            });
+          }
+        } else if (diffVal < -totalEquity * 0.05 && tqqqQty > 0) {
+          const sTqqq = Math.min(tqqqQty, Math.max(1, Math.floor(Math.min(-diffVal / tqqqPrice, tqqqQty * 0.40))));
+          orders.push({
+            type: "SELL", side: "SELL", orderType: "TQQQ 코어",
+            rawQty: sTqqq, rawPrice: tqqqPrice.toFixed(2),
+            badge: "TQQQ 현금화", badgeColor: "bg-amber-100 text-amber-800 border-amber-200",
+            title: `TQQQ 비중 축소 (목표 ${(tgtTqqqRatio * 100).toFixed(0)}%)`,
+            priceStr: `$${tqqqPrice.toFixed(2)} 부근`, qtyStr: `${sTqqq.toLocaleString()} 주`,
+            amountStr: `+$${Math.round(sTqqq * tqqqPrice).toLocaleString()}`,
+            reason: tBear ? "TQQQ 하락장 방어를 위해 현금화합니다." : "목표 비중에 맞춰 일부 현금화합니다.",
+            copyText: `[TQQQ 매도] $${tqqqPrice.toFixed(2)} / ${sTqqq}주`
+          });
+        }
+      }
 
       if (qty === 0) {
         const actualBudget1 = Math.min(unitBudget, spendableCash > 0 ? spendableCash : effectiveCash);
@@ -1046,6 +1088,8 @@
             if (d.ok && d.price) {
               document.getElementById("inPrice").value = d.price.toFixed(2);
               if (d.tqqqPrice) document.getElementById("inTqqqPrice").value = Number(d.tqqqPrice).toFixed(2);
+              if (d.tqqqSma50) window._tqqqSma50 = Number(d.tqqqSma50);
+              if (d.tqqqSma200) window._tqqqSma200 = Number(d.tqqqSma200);
               document.getElementById("inSMA200").value = d.sma200.toFixed(2);
               document.getElementById("inSMA50").value = d.sma50.toFixed(2);
               document.getElementById("lastUpdatedSpan").textContent = d.date ? `🟢 ${d.date} 종가` : "🟢 종가 연동";

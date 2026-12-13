@@ -35,7 +35,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/SOXL_1d.csv soxl_latest.json quantum_dashboard.html
+          git add data/SOXL_1d.csv data/TQQQ_1d.csv soxl_latest.json quantum_dashboard.html
           if git diff --staged --quiet; then
             echo "No changes to commit."
           else
