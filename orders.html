@@ -115,9 +115,6 @@
         </div>
       </div>
 
-      <!-- Total Portfolio Summary across N accounts (shown when >= 2 accounts) -->
-      <div id="allAccountsSummary" class="hidden rounded-2xl bg-sky-50/70 border border-sky-200 px-3.5 py-2 text-xs text-sky-900 font-mono flex flex-wrap items-center justify-between gap-2"></div>
-
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 flex-wrap">
           <h2 class="text-base font-cute text-[#4a3728]">내 계좌 현재 상황</h2>
@@ -362,27 +359,6 @@
       else delBtn.classList.add("hidden");
     }
 
-    function updateAllAccountsSummary(closePrice, tqqqPrice = 0) {
-      const el = document.getElementById("allAccountsSummary");
-      if (accountsState.accounts.length < 2) {
-        el.classList.add("hidden");
-        return;
-      }
-      let totQty = 0, totCash = 0, totEq = 0;
-      accountsState.accounts.forEach(a => {
-        const q = Number(a.qty) || 0;
-        const c = (Number(a.cash) || 0) + (Number(a.tqqqQty) || 0) * tqqqPrice;
-        totQty += q;
-        totCash += c;
-        totEq += q * closePrice + c;
-      });
-      el.classList.remove("hidden");
-      el.innerHTML = `
-        <span class="font-bold text-sky-800">전체 ${accountsState.accounts.length}개 계좌 합산</span>
-        <span>총 평가 <strong class="text-[#4a3728]">$${Math.round(totEq).toLocaleString()}</strong> · 보유 <strong>${totQty.toLocaleString()}주</strong> · 잔금 <strong>$${totCash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
-      `;
-    }
-
     function switchAccount(id) {
       if (accountsState.activeId === id) return;
       accountsState.activeId = id;
@@ -493,7 +469,6 @@
         activeAcc.tqqqQty = tqqqQty;
         saveAccounts();
       }
-      updateAllAccountsSummary(close, tqqqPrice);
 
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ qty, avgPrice, close, sma200, sma50, cash, tqqqQty, tqqqPrice }));
