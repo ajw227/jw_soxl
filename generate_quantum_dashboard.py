@@ -1058,8 +1058,12 @@ def main():
           const avgBuyPx = Math.min(+st.gridAvgPrice.toFixed(2), starBuyPx);
 
           if (targetRem > 0) {{
-            soxlLimitSell = {{ qty: targetRem, price: +priceTarget.toFixed(2) }};
-            addCard("지정가 매도", "bg-purple-100 text-purple-800 border-purple-200", `SOXL 목표 익절 (+${{st.cycleTarget.toFixed(0)}}% · 75%)`, `$${{priceTarget.toFixed(2)}} 이상`, `${{targetRem.toLocaleString()}}주`, `평단 $${{st.gridAvgPrice.toFixed(2)}} 기준 (별률 25% 제외 잔여분)`);
+            if (priceTarget <= st.close * 2.0) {{
+              soxlLimitSell = {{ qty: targetRem, price: +priceTarget.toFixed(2) }};
+              addCard("지정가 매도", "bg-purple-100 text-purple-800 border-purple-200", `SOXL 목표 익절 (+${{st.cycleTarget.toFixed(0)}}% · 75%)`, `$${{priceTarget.toFixed(2)}} 이상`, `${{targetRem.toLocaleString()}}주`, `평단 $${{st.gridAvgPrice.toFixed(2)}} 기준 (별률 25% 제외 잔여분)`);
+            }} else {{
+              statusNotes.push(`<strong>목표 익절 대기</strong>: 목표가 $${{priceTarget.toFixed(2)}} (${{targetRem.toLocaleString()}}주) — 현재가 대비 +100% 초과로 주문 생략`);
+            }}
           }}
           soxlEvents.push({{ kind: "SELL_GE", qty: q25, price: starSellPx }});
           addCard("LOC 매도", "bg-pink-100 text-pink-800 border-pink-200", `별률 쿼터 매도 (${{starPct >= 0 ? "+" : ""}}${{starPct.toFixed(1)}}% · 25%)`, `$${{starSellPx.toFixed(2)}} 이상 LOC`, `${{q25.toLocaleString()}}주`, `보유량의 25% 선제 매도`);

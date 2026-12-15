@@ -654,21 +654,30 @@
 
           const revTargetQty = qty - revSellQty;
           if (revTargetQty > 0) {
-            orders.push({
-              type: "SELL",
-              side: "SELL",
-              orderType: "지정가",
-              rawQty: revTargetQty,
-              rawPrice: priceTarget.toFixed(2),
-              badge: "지정가 매도",
-              badgeColor: "bg-purple-100 text-purple-800 border-purple-200",
-              title: `목표가 대사이클 익절 (+${gridTarget.toFixed(1)}% · 잔여분)`,
-              priceStr: `$${priceTarget.toFixed(2)} 이상`,
-              qtyStr: `${revTargetQty.toLocaleString()} 주`,
-              amountStr: `+$${Math.round(revTargetQty * priceTarget).toLocaleString()}`,
-              reason: "급등하여 목표 수익률 도달 시 리버스 즉시 탈출 및 전량 익절합니다.",
-              copyText: `[SOXL 매도 지정가] $${priceTarget.toFixed(2)} / ${revTargetQty}주`
-            });
+            if (priceTarget <= close * 2.0) {
+              orders.push({
+                type: "SELL",
+                side: "SELL",
+                orderType: "지정가",
+                rawQty: revTargetQty,
+                rawPrice: priceTarget.toFixed(2),
+                badge: "지정가 매도",
+                badgeColor: "bg-purple-100 text-purple-800 border-purple-200",
+                title: `목표가 대사이클 익절 (+${gridTarget.toFixed(1)}% · 잔여분)`,
+                priceStr: `$${priceTarget.toFixed(2)} 이상`,
+                qtyStr: `${revTargetQty.toLocaleString()} 주`,
+                amountStr: `+$${Math.round(revTargetQty * priceTarget).toLocaleString()}`,
+                reason: "급등하여 목표 수익률 도달 시 리버스 즉시 탈출 및 전량 익절합니다.",
+                copyText: `[SOXL 매도 지정가] $${priceTarget.toFixed(2)} / ${revTargetQty}주`
+              });
+            } else {
+              orders.push({
+                type: "WAIT",
+                badge: "목표 익절 대기",
+                title: `목표가 $${priceTarget.toFixed(2)} (${revTargetQty.toLocaleString()}주) — 현재가 대비 +100% 초과로 주문 생략`,
+                reason: ""
+              });
+            }
           }
 
           const revBuyLoc = Math.min(+(sma5).toFixed(2), +(close * 1.10).toFixed(2));
@@ -734,22 +743,31 @@
           // Sell 2: 목표가 대사이클 익절 (75%)
           const plannedTargetQty = qty - plannedStarQty;
           if (plannedTargetQty > 0) {
-            const recCash2 = Math.round(plannedTargetQty * priceTarget);
-            orders.push({
-              type: "SELL",
-              side: "SELL",
-              orderType: "지정가",
-              rawQty: plannedTargetQty,
-              rawPrice: priceTarget.toFixed(2),
-              badge: "지정가 매도",
-              badgeColor: "bg-purple-100 text-purple-800 border-purple-200",
-              title: `목표가 대사이클 익절 (+${gridTarget.toFixed(1)}% · 75%)`,
-              priceStr: `$${priceTarget.toFixed(2)} 이상`,
-              qtyStr: `${plannedTargetQty.toLocaleString()} 주`,
-              amountStr: `+$${recCash2.toLocaleString()}`,
-              reason: `목표 수익률(+${gridTarget.toFixed(0)}%) 도달 시 잔여 물량을 전량 익절합니다.`,
-              copyText: `[SOXL 매도 지정가] $${priceTarget.toFixed(2)} / ${plannedTargetQty}주`
-            });
+            if (priceTarget <= close * 2.0) {
+              const recCash2 = Math.round(plannedTargetQty * priceTarget);
+              orders.push({
+                type: "SELL",
+                side: "SELL",
+                orderType: "지정가",
+                rawQty: plannedTargetQty,
+                rawPrice: priceTarget.toFixed(2),
+                badge: "지정가 매도",
+                badgeColor: "bg-purple-100 text-purple-800 border-purple-200",
+                title: `목표가 대사이클 익절 (+${gridTarget.toFixed(1)}% · 75%)`,
+                priceStr: `$${priceTarget.toFixed(2)} 이상`,
+                qtyStr: `${plannedTargetQty.toLocaleString()} 주`,
+                amountStr: `+$${recCash2.toLocaleString()}`,
+                reason: `목표 수익률(+${gridTarget.toFixed(0)}%) 도달 시 잔여 물량을 전량 익절합니다.`,
+                copyText: `[SOXL 매도 지정가] $${priceTarget.toFixed(2)} / ${plannedTargetQty}주`
+              });
+            } else {
+              orders.push({
+                type: "WAIT",
+                badge: "목표 익절 대기",
+                title: `목표가 $${priceTarget.toFixed(2)} (${plannedTargetQty.toLocaleString()}주) — 현재가 대비 +100% 초과로 주문 생략`,
+                reason: ""
+              });
+            }
           }
 
           // Dynamic Buy (전반전: 평단 50% + 별률 50%, 후반전: 별률 100%)
