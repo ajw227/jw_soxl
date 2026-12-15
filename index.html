@@ -562,7 +562,7 @@
         if (tDisp >= 1.60 && tqqqQty > 0) tgtTqqqRatio *= 0.75;
         const tgtTqqqVal = totalEquity * tgtTqqqRatio;
         const diffVal = tgtTqqqVal - tqqqVal;
-        if (diffVal > totalEquity * 0.05 && cash >= tqqqPrice) {
+        if ((tqqqQty === 0 ? tgtTqqqVal >= tqqqPrice : diffVal > totalEquity * 0.05) && cash >= tqqqPrice) {
           const bTqqq = Math.floor(Math.min(diffVal, cash, totalEquity * 0.10) / tqqqPrice);
           if (bTqqq > 0) {
             const tBuyLoc = (tqqqPrice * 1.15).toFixed(2);
