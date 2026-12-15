@@ -543,6 +543,9 @@
 
       const sma200 = parseFloat(document.getElementById("inSMA200").value) || 122.98;
       const sma50 = parseFloat(document.getElementById("inSMA50").value) || 126.06;
+      const sma5 = (autoRecalcSMA || !window._soxlSma5)
+        ? ([...LAST_200_CLOSES.slice(195, 199), close].reduce((a, b) => a + b, 0) / 5.0)
+        : window._soxlSma5;
 
       let cash = parseFloat(document.getElementById("inCash").value);
       if (isNaN(cash) || cash < 0) cash = 0;
@@ -630,10 +633,11 @@
         const tDisp = tSma200 > 0 ? tqqqPrice / tSma200 : 1.0;
         const soxlStronger = sBull && sDisp > tDisp * 1.05;
         const momCore = soxlStronger ? 0.25 : 0.0;
-        let tgtTqqqRatio = tBull ? (0.55 - momCore) : (!tBear && tqqqQty > 0 ? 0.275 : 0.05);
-        if (tBull && !sBear && totalEquity > 0) {
-          tgtTqqqRatio = Math.max(tgtTqqqRatio, Math.max(0.0, 0.92 - stockVal / totalEquity));
+        let tgtTqqqRatio = tBull ? (0.60 - momCore) : (!tBear && tqqqQty > 0 ? 0.30 : 0.05);
+        if (tBull && totalEquity > 0) {
+          tgtTqqqRatio = Math.max(tgtTqqqRatio, Math.max(0.0, 0.95 - stockVal / totalEquity));
         }
+        if (tDisp >= 1.60 && tqqqQty > 0) tgtTqqqRatio *= 0.75;
         const tgtTqqqVal = totalEquity * tgtTqqqRatio;
         const diffVal = tgtTqqqVal - tqqqVal;
         if (diffVal > totalEquity * 0.05 && cash >= tqqqPrice) {
@@ -691,116 +695,289 @@
         }
       } else {
         const purchaseAmount = qty * effectiveAvg;
-        const iteration = unitBudget > 0 ? (purchaseAmount / unitBudget) : 0;
+        const maxGridCap = totalEquity * gridShare;
+        const effGridUsed = Math.min(purchaseAmount, stockVal * 1.2);
+        const availGridCash = Math.max(0, Math.min(spendableCash, maxGridCap - effGridUsed));
 
         const T = unitBudget > 0 ? (purchaseAmount / unitBudget) : 0;
+        const remT = gridSplit - T;
         let starRate = gridTarget * (1.0 - (2.0 * T) / gridSplit);
         if (isNaN(starRate)) starRate = 0.0;
         if (starRate < minStarRate) starRate = minStarRate;
 
         const priceStar = effectiveAvg * (1.0 + starRate / 100.0);
         const priceTarget = effectiveAvg * (1.0 + gridTarget / 100.0);
+        const isReverse = close < effectiveAvg && (remT <= 1.0 || availGridCash < close);
 
-        // Sell 1: 별률 쿼터 매도 (25%)
-        const plannedStarQty = Math.max(1, Math.round(qty * 0.25));
-        if (plannedStarQty > 0) {
-          const recCash1 = Math.round(plannedStarQty * priceStar);
-          cashAfterSellVal = cash + (plannedStarQty * priceStar);
-          const starSign = starRate >= 0 ? "+" : "";
+        if (isReverse) {
+          const revDiv = isBear ? 12 : 10;
+          const revSellQty = Math.max(1, Math.floor(qty / revDiv));
+          const revSellPrice = Math.min(effectiveAvg, +(sma5 + 0.01).toFixed(2));
+          const recCashRev = Math.round(revSellQty * revSellPrice);
+          cashAfterSellVal = cash + (revSellQty * revSellPrice);
+
           orders.push({
             type: "SELL",
             side: "SELL",
             orderType: "LOC",
-            rawQty: plannedStarQty,
-            rawPrice: priceStar.toFixed(2),
-            badge: "LOC 매도",
+            rawQty: revSellQty,
+            rawPrice: revSellPrice.toFixed(2),
+            badge: "리버스 LOC 매도",
             badgeColor: "bg-pink-100 text-pink-800 border-pink-200",
-            title: `별률 쿼터 ${starRate >= 0 ? "익절" : "매도"} (${starSign}${starRate.toFixed(1)}% · 25%)`,
-            priceStr: `$${priceStar.toFixed(2)} 이상`,
-            qtyStr: `${plannedStarQty.toLocaleString()} 주`,
-            amountStr: `+$${recCash1.toLocaleString()}`,
-            reason: "보유량의 25%를 LOC로 매도하여 현금을 확충합니다.",
-            copyText: `[SOXL 매도 LOC] $${priceStar.toFixed(2)} / ${plannedStarQty}주`
+            title: `5일선 위 1/${revDiv} 방어 매도 (5일선 $${sma5.toFixed(2)})`,
+            priceStr: `$${revSellPrice.toFixed(2)} 이상`,
+            qtyStr: `${revSellQty.toLocaleString()} 주`,
+            amountStr: `+$${recCashRev.toLocaleString()}`,
+            reason: "분할 한도 도달로 리버스 모드 전환: 5일선 상회 시 분할 매도로 현금을 회수합니다.",
+            copyText: `[SOXL 리버스 매도 LOC] $${revSellPrice.toFixed(2)} / ${revSellQty}주`
           });
-        }
 
-        // Sell 2: 목표가 22% 익절 (75%)
-        const plannedTargetQty = qty - plannedStarQty;
-        if (plannedTargetQty > 0) {
-          const recCash2 = Math.round(plannedTargetQty * priceTarget);
-          orders.push({
-            type: "SELL",
-            side: "SELL",
-            orderType: "지정가",
-            rawQty: plannedTargetQty,
-            rawPrice: priceTarget.toFixed(2),
-            badge: "지정가 매도",
-            badgeColor: "bg-purple-100 text-purple-800 border-purple-200",
-            title: `목표가 대사이클 익절 (+${gridTarget.toFixed(1)}% · 75%)`,
-            priceStr: `$${priceTarget.toFixed(2)} 이상`,
-            qtyStr: `${plannedTargetQty.toLocaleString()} 주`,
-            amountStr: `+$${recCash2.toLocaleString()}`,
-            reason: `목표 수익률(+${gridTarget.toFixed(0)}%) 도달 시 잔여 물량을 전량 익절합니다.`,
-            copyText: `[SOXL 매도 지정가] $${priceTarget.toFixed(2)} / ${plannedTargetQty}주`
-          });
-        }
+          const revTargetQty = qty - revSellQty;
+          if (revTargetQty > 0) {
+            orders.push({
+              type: "SELL",
+              side: "SELL",
+              orderType: "지정가",
+              rawQty: revTargetQty,
+              rawPrice: priceTarget.toFixed(2),
+              badge: "지정가 매도",
+              badgeColor: "bg-purple-100 text-purple-800 border-purple-200",
+              title: `목표가 대사이클 익절 (+${gridTarget.toFixed(1)}% · 잔여분)`,
+              priceStr: `$${priceTarget.toFixed(2)} 이상`,
+              qtyStr: `${revTargetQty.toLocaleString()} 주`,
+              amountStr: `+$${Math.round(revTargetQty * priceTarget).toLocaleString()}`,
+              reason: "급등하여 목표 수익률 도달 시 리버스 즉시 탈출 및 전량 익절합니다.",
+              copyText: `[SOXL 매도 지정가] $${priceTarget.toFixed(2)} / ${revTargetQty}주`
+            });
+          }
 
-        // Buy: 16분할 LOC
-        const safeBuyBudget = Math.min(unitBudget, spendableCash);
-        const buyQty = Math.floor(safeBuyBudget / close);
+          const revBuyLoc = Math.min(+(sma5).toFixed(2), +(close * 1.10).toFixed(2));
+          const revBudget = Math.min(availGridCash, spendableCash / 4.0);
+          const revMarginUnit = Math.max(close, revBuyLoc);
+          const revBuyQty = revBuyLoc > 0 ? Math.floor(revBudget / revMarginUnit) : 0;
 
-        if (buyQty > 0) {
-          const buyCost = buyQty * close;
-          cashAfterBuyVal = cash - buyCost;
-          orders.push({
-            type: "BUY",
-            side: "BUY",
-            orderType: "LOC",
-            rawQty: buyQty,
-            rawPrice: close.toFixed(2),
-            badge: "LOC 매수",
-            badgeColor: "bg-sky-100 text-sky-800 border-sky-200",
-            title: isBear ? "하락장 28분할 집중 매수" : "정규 16분할 안전 매수",
-            priceStr: `$${close.toFixed(2)} 이하`,
-            qtyStr: `${buyQty.toLocaleString()} 주`,
-            amountStr: `$${buyCost.toFixed(2)}`,
-            reason: `3% 예비금($${vaultReserve.toFixed(0)})을 보존하면서 가용 현금 내 매수합니다.`,
-            copyText: `[SOXL 매수 LOC] $${close.toFixed(2)} / ${buyQty}주`
-          });
+          if (revBuyQty > 0 && availGridCash >= close) {
+            const buyCost = revBuyQty * revBuyLoc;
+            cashAfterBuyVal = cash - buyCost;
+            orders.push({
+              type: "BUY",
+              side: "BUY",
+              orderType: "LOC",
+              rawQty: revBuyQty,
+              rawPrice: revBuyLoc.toFixed(2),
+              badge: "리버스 LOC 매수",
+              badgeColor: "bg-sky-100 text-sky-800 border-sky-200",
+              title: `5일선 이하 쿼터 매수 (잔금 1/4 · 5일선 $${sma5.toFixed(2)})`,
+              priceStr: `$${revBuyLoc.toFixed(2)} 이하`,
+              qtyStr: `${revBuyQty.toLocaleString()} 주`,
+              amountStr: `$${buyCost.toFixed(2)}`,
+              reason: "리버스 모드에서 5일선 이하 종가 마감 시 가용 현금의 1/4만 저점 매수합니다.",
+              copyText: `[SOXL 리버스 매수 LOC] $${revBuyLoc.toFixed(2)} / ${revBuyQty}주`
+            });
+          } else {
+            orders.push({
+              type: "WAIT",
+              badge: "리버스 매수 잠금",
+              badgeColor: "bg-amber-100 text-amber-800 border-amber-200",
+              title: "SOXL 비중 한도 도달 (5일선 회복 매도 대기)",
+              priceStr: `5일선 $${sma5.toFixed(2)}`,
+              qtyStr: "0 주",
+              amountStr: "$0",
+              reason: "그리드 투입 한도에 도달하여 추가 매수를 멈추고 5일선 위 방어 매도/평단 회복을 대기합니다.",
+              copyText: `[SOXL 리버스] 매수 한도 잠금 · 5일선($${sma5.toFixed(2)}) 상회 매도 대기`
+            });
+          }
         } else {
-          orders.push({
-            type: "WAIT",
-            badge: "매수 대기",
-            badgeColor: "bg-amber-100 text-amber-800 border-amber-200",
-            title: "가용 현금 부족 (3% 예비금 보호 중)",
-            priceStr: "-",
-            qtyStr: "0 주",
-            amountStr: "$0",
-            reason: "남은 현금이 3% 비상 예비금 구간이므로 추가 매수를 중단하고 익절을 대기합니다.",
-            copyText: `[SOXL] 가용 현금 부족으로 매수 대기 (잔금 $${cash.toFixed(2)})`
-          });
+          // Sell 1: 별률 쿼터 매도 (25%)
+          const plannedStarQty = Math.max(1, Math.floor(qty * 0.25));
+          if (plannedStarQty > 0) {
+            const recCash1 = Math.round(plannedStarQty * priceStar);
+            cashAfterSellVal = cash + (plannedStarQty * priceStar);
+            const starSign = starRate >= 0 ? "+" : "";
+            orders.push({
+              type: "SELL",
+              side: "SELL",
+              orderType: "LOC",
+              rawQty: plannedStarQty,
+              rawPrice: priceStar.toFixed(2),
+              badge: "LOC 매도",
+              badgeColor: "bg-pink-100 text-pink-800 border-pink-200",
+              title: `별률 쿼터 ${starRate >= 0 ? "익절" : "매도"} (${starSign}${starRate.toFixed(1)}% · 25%)`,
+              priceStr: `$${priceStar.toFixed(2)} 이상`,
+              qtyStr: `${plannedStarQty.toLocaleString()} 주`,
+              amountStr: `+$${recCash1.toLocaleString()}`,
+              reason: "보유량의 25%를 LOC로 매도하여 현금을 확충합니다.",
+              copyText: `[SOXL 매도 LOC] $${priceStar.toFixed(2)} / ${plannedStarQty}주`
+            });
+          }
+
+          // Sell 2: 목표가 대사이클 익절 (75%)
+          const plannedTargetQty = qty - plannedStarQty;
+          if (plannedTargetQty > 0) {
+            const recCash2 = Math.round(plannedTargetQty * priceTarget);
+            orders.push({
+              type: "SELL",
+              side: "SELL",
+              orderType: "지정가",
+              rawQty: plannedTargetQty,
+              rawPrice: priceTarget.toFixed(2),
+              badge: "지정가 매도",
+              badgeColor: "bg-purple-100 text-purple-800 border-purple-200",
+              title: `목표가 대사이클 익절 (+${gridTarget.toFixed(1)}% · 75%)`,
+              priceStr: `$${priceTarget.toFixed(2)} 이상`,
+              qtyStr: `${plannedTargetQty.toLocaleString()} 주`,
+              amountStr: `+$${recCash2.toLocaleString()}`,
+              reason: `목표 수익률(+${gridTarget.toFixed(0)}%) 도달 시 잔여 물량을 전량 익절합니다.`,
+              copyText: `[SOXL 매도 지정가] $${priceTarget.toFixed(2)} / ${plannedTargetQty}주`
+            });
+          }
+
+          // Dynamic Buy (전반전: 평단 50% + 별률 50%, 후반전: 별률 100%)
+          const dynUnit = Math.min(availGridCash, Math.max(unitBudget, availGridCash / Math.max(1.0, remT)));
+          const locCap = +(close * 1.10).toFixed(2);
+          const starBuyLim = Math.max(0.01, +(priceStar - 0.01).toFixed(2));
+          let addedBuy = false;
+
+          if (T < gridSplit / 2.0) {
+            const half = dynUnit / 2.0;
+            const locAvgPx = Math.min(+(effectiveAvg).toFixed(2), locCap, starBuyLim);
+            const locStarPx = Math.min(starBuyLim, locCap);
+            const b1 = locAvgPx > 0 ? Math.floor(half / Math.max(close, locAvgPx)) : 0;
+            const b2 = locStarPx > 0 ? Math.floor(half / Math.max(close, locStarPx)) : 0;
+
+            if (b1 > 0 || b2 > 0) {
+              let totBuyCost = 0;
+              if (b1 > 0) {
+                const c1 = b1 * locAvgPx;
+                totBuyCost += c1;
+                orders.push({
+                  type: "BUY",
+                  side: "BUY",
+                  orderType: "LOC",
+                  rawQty: b1,
+                  rawPrice: locAvgPx.toFixed(2),
+                  badge: "LOC 매수 ①",
+                  badgeColor: "bg-sky-100 text-sky-800 border-sky-200",
+                  title: `전반 평단 LOC 매수 (50% · T=${T.toFixed(1)})`,
+                  priceStr: `$${locAvgPx.toFixed(2)} 이하`,
+                  qtyStr: `${b1.toLocaleString()} 주`,
+                  amountStr: `$${c1.toFixed(2)}`,
+                  reason: `평단($${effectiveAvg.toFixed(2)}) 이하 구간에서 동적 예산의 50%를 분할 매수합니다.`,
+                  copyText: `[SOXL 평단 매수 LOC] $${locAvgPx.toFixed(2)} / ${b1}주`
+                });
+              }
+              if (b2 > 0) {
+                const c2 = b2 * locStarPx;
+                totBuyCost += c2;
+                orders.push({
+                  type: "BUY",
+                  side: "BUY",
+                  orderType: "LOC",
+                  rawQty: b2,
+                  rawPrice: locStarPx.toFixed(2),
+                  badge: "LOC 매수 ②",
+                  badgeColor: "bg-sky-100 text-sky-800 border-sky-200",
+                  title: `전반 별률 LOC 매수 (50% · 별률 +${starRate.toFixed(1)}%)`,
+                  priceStr: `$${locStarPx.toFixed(2)} 이하`,
+                  qtyStr: `${b2.toLocaleString()} 주`,
+                  amountStr: `$${c2.toFixed(2)}`,
+                  reason: `별률($${priceStar.toFixed(2)}) 미만 구간에서 나머지 50%를 추가 매수합니다.`,
+                  copyText: `[SOXL 별률 매수 LOC] $${locStarPx.toFixed(2)} / ${b2}주`
+                });
+              }
+              cashAfterBuyVal = cash - totBuyCost;
+              addedBuy = true;
+            } else {
+              const bFallback = locAvgPx > 0 ? Math.floor(dynUnit / Math.max(close, locAvgPx)) : 0;
+              if (bFallback > 0) {
+                const cf = bFallback * locAvgPx;
+                cashAfterBuyVal = cash - cf;
+                orders.push({
+                  type: "BUY",
+                  side: "BUY",
+                  orderType: "LOC",
+                  rawQty: bFallback,
+                  rawPrice: locAvgPx.toFixed(2),
+                  badge: "LOC 매수",
+                  badgeColor: "bg-sky-100 text-sky-800 border-sky-200",
+                  title: `전반 통합 평단 LOC 매수 (T=${T.toFixed(1)})`,
+                  priceStr: `$${locAvgPx.toFixed(2)} 이하`,
+                  qtyStr: `${bFallback.toLocaleString()} 주`,
+                  amountStr: `$${cf.toFixed(2)}`,
+                  reason: "1회 예산이 소액이어서 평단 이하 1건으로 통합 매수합니다.",
+                  copyText: `[SOXL 매수 LOC] $${locAvgPx.toFixed(2)} / ${bFallback}주`
+                });
+                addedBuy = true;
+              }
+            }
+          } else {
+            const locStarPx = Math.min(starBuyLim, locCap);
+            const buyQty = locStarPx > 0 ? Math.floor(dynUnit / Math.max(close, locStarPx)) : 0;
+            if (buyQty > 0) {
+              const buyCost = buyQty * locStarPx;
+              cashAfterBuyVal = cash - buyCost;
+              orders.push({
+                type: "BUY",
+                side: "BUY",
+                orderType: "LOC",
+                rawQty: buyQty,
+                rawPrice: locStarPx.toFixed(2),
+                badge: "LOC 매수",
+                badgeColor: "bg-sky-100 text-sky-800 border-sky-200",
+                title: `후반 별률 LOC 집중 매수 (T=${T.toFixed(1)}/${gridSplit})`,
+                priceStr: `$${locStarPx.toFixed(2)} 이하`,
+                qtyStr: `${buyQty.toLocaleString()} 주`,
+                amountStr: `$${buyCost.toFixed(2)}`,
+                reason: `후반전은 별률($${priceStar.toFixed(2)}) 이하에서만 매수해 평단을 빠르게 낮춥니다.`,
+                copyText: `[SOXL 후반 매수 LOC] $${locStarPx.toFixed(2)} / ${buyQty}주`
+              });
+              addedBuy = true;
+            }
+          }
+
+          if (!addedBuy) {
+            orders.push({
+              type: "WAIT",
+              badge: "매수 대기",
+              badgeColor: "bg-amber-100 text-amber-800 border-amber-200",
+              title: "가용 현금 부족 (3% 예비금 및 비중 한도 보호)",
+              priceStr: "-",
+              qtyStr: "0 주",
+              amountStr: "$0",
+              reason: "가용 예산이 1주 미만이어서 추가 매수를 대기하고 별률·목표 익절만 유지합니다.",
+              copyText: `[SOXL] 가용 예산 부족으로 매수 대기 (잔금 $${cash.toFixed(2)})`
+            });
+          }
         }
       }
 
       document.getElementById("legendSma50").textContent = `50일선 $${sma50.toFixed(2)}`;
       document.getElementById("legendSma200").textContent = `200일선 $${sma200.toFixed(2)}`;
 
-      const soxlBuys = orders.filter(o => o.side === "BUY" && !(o.orderType || "").includes("TQQQ")).reduce((s, o) => s + (o.rawQty || 0), 0);
-      const soxlSells = orders.filter(o => o.side === "SELL" && !(o.orderType || "").includes("TQQQ")).reduce((s, o) => s + (o.rawQty || 0), 0);
-      if (soxlBuys > 0 && soxlSells > 0) {
-        const net = soxlBuys - soxlSells;
-        const netTxt = net > 0 ? `순매수 ${net.toLocaleString()}주` : (net < 0 ? `순매도 ${Math.abs(net).toLocaleString()}주` : "상계 0주");
-        orders.unshift({
-          type: "NET", side: "NET", orderType: "상계 가이드",
-          rawQty: Math.abs(net), rawPrice: close.toFixed(2),
-          badge: "SOXL 상계(Net)", badgeColor: "bg-indigo-100 text-indigo-800 border-indigo-200",
-          title: `동일자 매수·매도 동시 체결 시 ${netTxt}`,
-          priceStr: `매수 ${soxlBuys}주 vs 매도 ${soxlSells}주`,
-          qtyStr: netTxt,
-          amountStr: "",
-          reason: "동일 종가에 매수·매도가 겹치면 순수량만 주문해 수수료를 절감하세요.",
-          copyText: ""
-        });
+      const soxlBuyOrders = orders.filter(o => o.side === "BUY" && !(o.orderType || "").includes("TQQQ"));
+      const soxlSellOrders = orders.filter(o => o.side === "SELL" && !(o.orderType || "").includes("TQQQ"));
+      if (soxlBuyOrders.length > 0 && soxlSellOrders.length > 0) {
+        const maxBuyPx = Math.max(...soxlBuyOrders.map(o => parseFloat(o.rawPrice) || 0));
+        const minSellPx = Math.min(...soxlSellOrders.map(o => parseFloat(o.rawPrice) || Infinity));
+        if (maxBuyPx >= minSellPx) {
+          const overlapBuys = soxlBuyOrders.filter(o => (parseFloat(o.rawPrice) || 0) >= minSellPx).reduce((s, o) => s + (o.rawQty || 0), 0);
+          const overlapSells = soxlSellOrders.filter(o => (parseFloat(o.rawPrice) || Infinity) <= maxBuyPx).reduce((s, o) => s + (o.rawQty || 0), 0);
+          if (overlapBuys > 0 && overlapSells > 0) {
+            const net = overlapBuys - overlapSells;
+            const netTxt = net > 0 ? `순매수 ${net.toLocaleString()}주` : (net < 0 ? `순매도 ${Math.abs(net).toLocaleString()}주` : "상계 0주");
+            orders.unshift({
+              type: "NET", side: "NET", orderType: "상계 가이드",
+              rawQty: Math.abs(net), rawPrice: close.toFixed(2),
+              badge: "SOXL 상계(Net)", badgeColor: "bg-indigo-100 text-indigo-800 border-indigo-200",
+              title: `가격 중첩 구간($${minSellPx.toFixed(2)}~$${maxBuyPx.toFixed(2)}) 동시 체결 시 ${netTxt}`,
+              priceStr: `중첩 매수 ${overlapBuys}주 vs 매도 ${overlapSells}주`,
+              qtyStr: netTxt,
+              amountStr: "",
+              reason: "매수·매도 체결가가 겹치는 구간에서만 순수량으로 상계 주문해 자전거래를 방지하세요.",
+              copyText: ""
+            });
+          }
+        }
       }
 
       // Render Orders
@@ -1116,6 +1293,9 @@
               if (d.tqqqPrice) document.getElementById("inTqqqPrice").value = Number(d.tqqqPrice).toFixed(2);
               if (d.tqqqSma50) window._tqqqSma50 = Number(d.tqqqSma50);
               if (d.tqqqSma200) window._tqqqSma200 = Number(d.tqqqSma200);
+              if (d.history && Array.isArray(d.history.closes) && d.history.closes.length >= 5) {
+                window._soxlSma5 = d.history.closes.slice(-5).reduce((a, b) => a + Number(b), 0) / 5.0;
+              }
               document.getElementById("inSMA200").value = d.sma200.toFixed(2);
               document.getElementById("inSMA50").value = d.sma50.toFixed(2);
               document.getElementById("lastUpdatedSpan").textContent = d.date ? `🟢 ${d.date} 종가` : "🟢 종가 연동";
