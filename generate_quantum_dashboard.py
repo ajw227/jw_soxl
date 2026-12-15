@@ -1023,7 +1023,12 @@ def main():
         addCard("TQQQ 유지", "bg-emerald-50 text-emerald-700 border-emerald-200", `TQQQ 코어 보유 중 (${{tBull ? "상승장" : (tBear ? "하락장" : "중립")}})`, `현재 비중 ${{(curTqqqVal/st.totalEquity*100).toFixed(1)}}%`, `${{st.anchorQty.toLocaleString()}}주`, `목표 비중 ${{(tgtTqqqRatio*100).toFixed(0)}}% 범위 내`);
       }}
 
-      // 2. SOXL Grid / Reverse Orders
+      // 2. SOXL Grid / Reverse Orders + Exact Brokerage Netting Collector
+      const soxlEvents = []; // (kind: "BUY_LE" | "SELL_GE", qty, price)
+      let soxlLimitSell = null; // (qty, price)
+      if (coreDelta > 0) soxlEvents.push({{ kind: "BUY_LE", qty: coreDelta, price: +(st.close * 1.15).toFixed(2) }});
+      else if (coreDelta < 0) soxlEvents.push({{ kind: "SELL_GE", qty: Math.abs(coreDelta), price: Math.max(0.01, +(st.close * 0.85).toFixed(2)) }});
+
       const maxGridCap = st.totalEquity * (isBear ? st.bearGridCap : st.bullGridCap);
       const investedGrid = st.gridQty * st.gridAvgPrice;
       const effGridUsed = Math.min(investedGrid, st.gridQty * st.close * 1.2);
@@ -1035,8 +1040,9 @@ def main():
           const nextSplits = isBear ? st.bearSplit : st.bullSplit;
           const nextSeed = st.totalEquity * (isBear ? st.bearGridCap : st.bullGridCap);
           const bQty = Math.floor(Math.min(availGridCash, nextSeed / nextSplits) / st.close);
-          const initLoc = (st.close * 1.15).toFixed(2);
-          addCard("SOXL 신규", "bg-sky-100 text-sky-800 border-sky-200", `SOXL ${{nextSplits}}분할 1회차`, `LOC 매수 $${{initLoc}} 이하 (또는 MOC)`, `${{bQty.toLocaleString()}}주`, `현재가 $${{st.close.toFixed(2)}} 기준 · 1회 예산 $${{Math.round(nextSeed/nextSplits).toLocaleString()}}`);
+          const initLoc = +(st.close * 1.15).toFixed(2);
+          if (bQty > 0) soxlEvents.push({{ kind: "BUY_LE", qty: bQty, price: initLoc }});
+          addCard("SOXL 신규", "bg-sky-100 text-sky-800 border-sky-200", `SOXL ${{nextSplits}}분할 1회차`, `LOC 매수 $${{initLoc.toFixed(2)}} 이하 (또는 MOC)`, `${{bQty.toLocaleString()}}주`, `현재가 $${{st.close.toFixed(2)}} 기준 · 1회 예산 $${{Math.round(nextSeed/nextSplits).toLocaleString()}}`);
         }} else {{
           const gridUnit = st.gridSeed / st.cycleSplits;
           const T = gridUnit > 0 ? investedGrid / gridUnit : 0;
@@ -1044,45 +1050,90 @@ def main():
           const priceStar = st.gridAvgPrice * (1.0 + starPct / 100.0);
           const priceTarget = st.gridAvgPrice * (1.0 + st.cycleTarget / 100.0);
           const q25 = Math.max(1, Math.floor(st.gridQty * 0.25));
+          const targetRem = Math.max(0, st.gridQty - q25);
+          const starSellPx = +priceStar.toFixed(2);
+          const starBuyPx = Math.max(0.01, +(starSellPx - 0.01).toFixed(2));
+          const avgBuyPx = Math.min(+st.gridAvgPrice.toFixed(2), starBuyPx);
 
-          addCard("지정가 매도", "bg-purple-100 text-purple-800 border-purple-200", `SOXL 목표 익절 (+${{st.cycleTarget.toFixed(0)}}%)`, `$${{priceTarget.toFixed(2)}} 이상`, `${{st.gridQty.toLocaleString()}}주`, `평단 $${{st.gridAvgPrice.toFixed(2)}} 기준`);
-          addCard("LOC 매도", "bg-pink-100 text-pink-800 border-pink-200", `별률 쿼터 매도 (${{starPct >= 0 ? "+" : ""}}${{starPct.toFixed(1)}}%)`, `$${{priceStar.toFixed(2)}} 이상 LOC`, `${{q25.toLocaleString()}}주`, `보유량의 25% 선제 매도`);
+          if (targetRem > 0) {{
+            soxlLimitSell = {{ qty: targetRem, price: +priceTarget.toFixed(2) }};
+            addCard("지정가 매도", "bg-purple-100 text-purple-800 border-purple-200", `SOXL 목표 익절 (+${{st.cycleTarget.toFixed(0)}}% · 75%)`, `$${{priceTarget.toFixed(2)}} 이상`, `${{targetRem.toLocaleString()}}주`, `평단 $${{st.gridAvgPrice.toFixed(2)}} 기준 (별률 25% 제외 잔여분)`);
+          }}
+          soxlEvents.push({{ kind: "SELL_GE", qty: q25, price: starSellPx }});
+          addCard("LOC 매도", "bg-pink-100 text-pink-800 border-pink-200", `별률 쿼터 매도 (${{starPct >= 0 ? "+" : ""}}${{starPct.toFixed(1)}}% · 25%)`, `$${{starSellPx.toFixed(2)}} 이상 LOC`, `${{q25.toLocaleString()}}주`, `보유량의 25% 선제 매도`);
 
           const remT = st.cycleSplits - T;
           if (remT > 1.0 && availGridCash >= st.close) {{
             const dynUnit = Math.min(availGridCash, Math.max(gridUnit, availGridCash / Math.max(1.0, remT)));
             if (T < st.cycleSplits / 2.0) {{
               const half = dynUnit / 2.0;
-              addCard("LOC 매수 ①", "bg-sky-100 text-sky-800 border-sky-200", "평단 LOC 분할 매수", `$${{st.gridAvgPrice.toFixed(2)}} 이하`, `약 ${{Math.floor(half / st.close).toLocaleString()}}주`, `예산 $${{Math.round(half).toLocaleString()}}`);
-              addCard("LOC 매수 ②", "bg-sky-100 text-sky-800 border-sky-200", "별률 LOC 분할 매수", `$${{priceStar.toFixed(2)}} 이하`, `약 ${{Math.floor(half / st.close).toLocaleString()}}주`, `예산 $${{Math.round(half).toLocaleString()}}`);
+              const b1 = Math.floor(half / st.close);
+              const b2 = Math.floor(half / st.close);
+              if (b1 > 0) soxlEvents.push({{ kind: "BUY_LE", qty: b1, price: avgBuyPx }});
+              if (b2 > 0) soxlEvents.push({{ kind: "BUY_LE", qty: b2, price: starBuyPx }});
+              addCard("LOC 매수 ①", "bg-sky-100 text-sky-800 border-sky-200", "평단 LOC 분할 매수", `$${{avgBuyPx.toFixed(2)}} 이하`, `약 ${{b1.toLocaleString()}}주`, `예산 $${{Math.round(half).toLocaleString()}}`);
+              addCard("LOC 매수 ②", "bg-sky-100 text-sky-800 border-sky-200", "별률 LOC 분할 매수", `$${{starBuyPx.toFixed(2)}} 이하`, `약 ${{b2.toLocaleString()}}주`, `예산 $${{Math.round(half).toLocaleString()}}`);
             }} else {{
-              addCard("LOC 매수", "bg-sky-100 text-sky-800 border-sky-200", "후반 별률 LOC 매수", `$${{priceStar.toFixed(2)}} 이하`, `약 ${{Math.floor(dynUnit / st.close).toLocaleString()}}주`, `예산 $${{Math.round(dynUnit).toLocaleString()}}`);
+              const b = Math.floor(dynUnit / st.close);
+              if (b > 0) soxlEvents.push({{ kind: "BUY_LE", qty: b, price: starBuyPx }});
+              addCard("LOC 매수", "bg-sky-100 text-sky-800 border-sky-200", "후반 별률 LOC 매수", `$${{starBuyPx.toFixed(2)}} 이하`, `약 ${{b.toLocaleString()}}주`, `예산 $${{Math.round(dynUnit).toLocaleString()}}`);
             }}
           }}
         }}
       }} else {{
         const revDiv = isBear ? 12 : 10;
+        const sma5SellPx = +(st.nextSma5 + 0.01).toFixed(2);
+        const sma5BuyPx = Math.max(0.01, +st.nextSma5.toFixed(2));
         if (st.gridQty > 0) {{
           const sQty = Math.max(1, Math.floor(st.gridQty / revDiv));
-          addCard("리버스 LOC 매도", "bg-pink-100 text-pink-800 border-pink-200", `5일선 위 1/${{revDiv}} 매도`, `$${{st.nextSma5.toFixed(2)}} 초과 시`, `${{sQty.toLocaleString()}}주`, `보유 ${{st.gridQty.toLocaleString()}}주 (평단 $${{st.gridAvgPrice.toFixed(2)}} 회복 시 즉시 일반 익절)`);
+          soxlEvents.push({{ kind: "SELL_GE", qty: sQty, price: sma5SellPx }});
+          addCard("리버스 LOC 매도", "bg-pink-100 text-pink-800 border-pink-200", `5일선 위 1/${{revDiv}} 매도`, `$${{sma5SellPx.toFixed(2)}} 이상 LOC`, `${{sQty.toLocaleString()}}주`, `보유 ${{st.gridQty.toLocaleString()}}주 (평단 $${{st.gridAvgPrice.toFixed(2)}} 회복 시 즉시 일반 익절)`);
         }}
         if (availGridCash >= st.close) {{
           const budget = Math.min(availGridCash, Math.max(st.cash, liquidPool) / 4.0);
           const bQty = Math.floor(budget / st.close);
-          addCard("리버스 LOC 매수", "bg-sky-100 text-sky-800 border-sky-200", "5일선 이하 쿼터 매수", `$${{st.nextSma5.toFixed(2)}} 이하 시`, `약 ${{bQty.toLocaleString()}}주`, `예산 $${{Math.round(budget).toLocaleString()}} (잔금 1/4)`);
+          if (bQty > 0) soxlEvents.push({{ kind: "BUY_LE", qty: bQty, price: sma5BuyPx }});
+          addCard("리버스 LOC 매수", "bg-sky-100 text-sky-800 border-sky-200", "5일선 이하 쿼터 매수", `$${{sma5BuyPx.toFixed(2)}} 이하 LOC`, `약 ${{bQty.toLocaleString()}}주`, `예산 $${{Math.round(budget).toLocaleString()}} (잔금 1/4)`);
         }} else {{
           addCard("매수 한도 잠금", "bg-amber-100 text-amber-800 border-amber-200", "SOXL 한도 도달", `현재 투입비중 ${{(investedGrid/st.totalEquity*100).toFixed(1)}}%`, `0주 대기`, `5일선($${{st.nextSma5.toFixed(2)}}) 상회 매도 대기`);
         }}
       }}
 
-      if (coreDelta !== 0) {{
-        const netMsg = coreDelta > 0
-          ? `코어 +${{coreDelta.toLocaleString()}}주 매수 예정 · 그리드 매도 체결 시 순수량만 상계(Net) 주문 권장`
-          : `코어 ${{coreDelta.toLocaleString()}}주 매도 예정 · 그리드 매수 체결 시 순수량만 상계(Net) 주문 권장`;
+      if (coreDelta !== 0 && soxlEvents.length > 0) {{
+        // Convert piecewise-constant net(C) into non-overlapping brokerage LOC orders
+        const boundaries = [...new Set(soxlEvents.map(e => e.kind === "BUY_LE" ? +(e.price + 0.01).toFixed(2) : e.price))].sort((a, b) => a - b);
+        const evalNet = (px) => soxlEvents.reduce((acc, e) => {{
+          if (e.kind === "BUY_LE" && px <= e.price + 1e-6) return acc + e.qty;
+          if (e.kind === "SELL_GE" && px >= e.price - 1e-6) return acc - e.qty;
+          return acc;
+        }}, 0);
+        const netLines = [];
+        if (soxlLimitSell) {{
+          netLines.push(`<span class="px-2 py-0.5 rounded-lg bg-purple-100 text-purple-800 border border-purple-200">[지정가 매도] $${{soxlLimitSell.price.toFixed(2)}} 이상 · ${{soxlLimitSell.qty}}주</span>`);
+        }}
+        let prevNet = evalNet(0.01);
+        for (const b of boundaries) {{
+          const nextNet = evalNet(b);
+          const drop = prevNet - nextNet;
+          if (drop > 0) {{
+            if (prevNet > 0 && nextNet >= 0) {{
+              netLines.push(`<span class="px-2 py-0.5 rounded-lg bg-sky-100 text-sky-800 border border-sky-200">[LOC 매수] $${{(b - 0.01).toFixed(2)}} 이하 · ${{drop}}주</span>`);
+            }} else if (prevNet <= 0 && nextNet < 0) {{
+              netLines.push(`<span class="px-2 py-0.5 rounded-lg bg-pink-100 text-pink-800 border border-pink-200">[LOC 매도] $${{b.toFixed(2)}} 이상 · ${{drop}}주</span>`);
+            }} else if (prevNet > 0 && nextNet < 0) {{
+              netLines.push(`<span class="px-2 py-0.5 rounded-lg bg-sky-100 text-sky-800 border border-sky-200">[LOC 매수] $${{(b - 0.01).toFixed(2)}} 이하 · ${{prevNet}}주</span>`);
+              netLines.push(`<span class="px-2 py-0.5 rounded-lg bg-pink-100 text-pink-800 border border-pink-200">[LOC 매도] $${{b.toFixed(2)}} 이상 · ${{Math.abs(nextNet)}}주</span>`);
+            }}
+          }}
+          prevNet = nextNet;
+        }}
         cards.unshift(`
-          <div class="col-span-full rounded-2xl bg-indigo-50/80 border border-indigo-200 px-3.5 py-2 text-[11px] font-bold text-indigo-900 flex items-center justify-between gap-2">
-            <span>⚖️ SOXL 당일 상계(Net) 가이드</span>
-            <span class="font-mono">${{netMsg}}</span>
+          <div class="col-span-full rounded-2xl bg-indigo-50/90 border-2 border-indigo-200 px-3.5 py-2.5 text-[11px] font-bold text-indigo-950 space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span>⚖️ SOXL 증권사 최종 입력용 상계(Net) 주문 (자전거래·수량초과 방지)</span>
+              <span class="font-mono text-indigo-700">코어 ${{coreDelta > 0 ? `+${{coreDelta}}주 매수` : `${{coreDelta}}주 매도`}} 반영 완료</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5 font-mono">${{netLines.join("")}}</div>
           </div>
         `);
       }}
