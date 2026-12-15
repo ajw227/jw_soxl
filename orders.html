@@ -626,7 +626,7 @@
         const tSma50 = window._tqqqSma50 || tqqqPrice;
         const tSma200 = window._tqqqSma200 || tqqqPrice;
         const tBull = tqqqPrice >= tSma200 && tqqqPrice >= tSma50;
-        const tBear = tqqqPrice < tSma200 * 0.96;
+        const tBear = tqqqPrice < tSma200 * 0.98;
         const sBear = close < sma200 * 0.95;
         const sBull = close >= sma200 && close >= sma50;
         const sDisp = sma200 > 0 ? close / sma200 : 1.0;
@@ -654,7 +654,7 @@
               copyText: `[TQQQ 매수] $${tqqqPrice.toFixed(2)} / ${bTqqq}주`
             });
           }
-        } else if (diffVal < -totalEquity * 0.05 && tqqqQty > 0) {
+        } else if (diffVal < -totalEquity * 0.05 && tqqqQty > 0 && !(tBear && tDisp < 0.75)) {
           const sTqqq = Math.min(tqqqQty, Math.max(1, Math.floor(Math.min(-diffVal / tqqqPrice, tqqqQty * 0.40))));
           orders.push({
             type: "SELL", side: "SELL", orderType: "TQQQ 코어",

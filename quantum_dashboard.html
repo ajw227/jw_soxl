@@ -127,6 +127,12 @@
               <input type="number" inputmode="numeric" id="inCapital" value="10000" step="1000" class="w-full sm:w-20 bg-transparent text-xs text-[#4a3728] font-mono font-bold focus:outline-none">
             </div>
 
+            <div class="flex items-center gap-1.5 bg-[#fffdfb] border-2 border-pink-100 rounded-2xl px-3 py-2 sm:py-1.5 shrink-0" title="매수·매도 편도 거래 수수료 (%)">
+              <span class="text-[11px] sm:text-xs text-[#6b5344] font-bold shrink-0">수수료:</span>
+              <input type="number" inputmode="decimal" id="inFeePct" value="0.05" min="0" max="2" step="0.01" onchange="applyFilters()" class="w-12 bg-transparent text-xs text-[#4a3728] font-mono font-bold text-right focus:outline-none">
+              <span class="text-xs text-pink-400 font-bold">%</span>
+            </div>
+
             <button onclick="applyFilters()" class="px-4 py-2 rounded-2xl bg-pink-400 hover:bg-pink-500 text-white text-xs font-bold shadow-sm transition shrink-0 cursor-pointer">
               🚀 실행
             </button>
@@ -376,7 +382,9 @@
     // -------------------------------------------------------------
     // Dual Quant V4 (Long-term TQQQ Core + Short-term SOXL Grid/Reverse)
     // -------------------------------------------------------------
-    function runQuantumEngine(bars, initialCapital) {
+    function runQuantumEngine(bars, initialCapital, feeRate = 0.0005) {
+      const fee = Math.max(0.0, Number(feeRate) || 0.0);
+      let totalFees = 0.0;
       let cash = initialCapital;
       let anchorQty = 0; // TQQQ Core Shares
       let anchorAvgPrice = 0.0;
@@ -422,7 +430,7 @@
         }
 
         const tRawBull = tc >= t200 && tc >= t50;
-        const tRawBear = tc < t200 * 0.96;
+        const tRawBear = tc < t200 * 0.98;
         if (tRawBull) { tBullStreak++; tBearStreak = 0; }
         else if (tRawBear) { tBearStreak++; tBullStreak = 0; }
         else { tBullStreak = 0; tBearStreak = 0; }
@@ -466,9 +474,11 @@
         if (tgtSVal > curSVal * 1.20) {
           const diff = Math.min(tgtSVal - curSVal, totalEquity * 0.08);
           const bQty = Math.floor(diff / c);
-          if (bQty > 0 && cash >= bQty * c) {
+          if (bQty > 0 && cash >= bQty * c * (1.0 + fee)) {
             const cost = bQty * c;
-            cash -= cost;
+            const txFee = cost * fee;
+            cash -= (cost + txFee);
+            totalFees += txFee;
             sCoreAvgPrice = (sCoreAvgPrice * sCoreQty + cost) / (sCoreQty + bQty);
             sCoreQty += bQty;
             trades.push({
@@ -479,12 +489,14 @@
           }
         } else if (tgtSVal < curSVal * 0.80 && sCoreQty > 0) {
           let sQty = tgtSoxlCoreRatio === 0.0
-            ? Math.min(Math.floor(sCoreQty * 0.40) + 1, sCoreQty)
+            ? (curSVal < totalEquity * 0.04 ? sCoreQty : Math.min(Math.floor(sCoreQty * 0.50) + 1, sCoreQty))
             : Math.min(Math.floor((curSVal - tgtSVal) / c), Math.floor(sCoreQty * 0.40));
           if (sQty > 0) {
             const proceeds = sQty * c;
-            cash += proceeds;
-            const pnl = (c - sCoreAvgPrice) * sQty;
+            const txFee = proceeds * fee;
+            cash += (proceeds - txFee);
+            totalFees += txFee;
+            const pnl = (c - sCoreAvgPrice) * sQty - txFee;
             const retPct = sCoreAvgPrice > 0 ? ((c - sCoreAvgPrice) / sCoreAvgPrice) * 100.0 : 0.0;
             cumRealizedPnL += pnl;
             trades.push({
@@ -501,11 +513,13 @@
         const ensureCashForGrid = (needed) => {
           if (cash >= needed || anchorQty === 0) return;
           if (!tBull || isBear || anchorQty * tc > totalEquity * bullTqqq * 0.5) {
-            const sellT = Math.min(anchorQty, Math.ceil((needed - cash) / tc));
+            const sellT = Math.min(anchorQty, Math.ceil((needed - cash) / (tc * (1.0 - fee))));
             if (sellT > 0) {
               const proceeds = sellT * tc;
-              cash += proceeds;
-              const pnl = (tc - anchorAvgPrice) * sellT;
+              const txFee = proceeds * fee;
+              cash += (proceeds - txFee);
+              totalFees += txFee;
+              const pnl = (tc - anchorAvgPrice) * sellT - txFee;
               const retPct = anchorAvgPrice > 0 ? ((tc - anchorAvgPrice) / anchorAvgPrice) * 100.0 : 0.0;
               cumRealizedPnL += pnl;
               trades.push({
@@ -547,8 +561,10 @@
 
             if (c >= priceTarget) {
               const proceeds = gridQty * c;
-              cash += proceeds;
-              const pnl = (c - gridAvgPrice) * gridQty;
+              const txFee = proceeds * fee;
+              cash += (proceeds - txFee);
+              totalFees += txFee;
+              const pnl = (c - gridAvgPrice) * gridQty - txFee;
               const gainPct = ((c - gridAvgPrice) / gridAvgPrice) * 100.0;
               cumRealizedPnL += pnl;
               trades.push({
@@ -565,8 +581,10 @@
                 const qCut = Math.max(1, Math.floor(gridQty * 0.25));
                 if (qCut > 0) {
                   const proceeds = qCut * c;
-                  cash += proceeds;
-                  const pnl = (c - gridAvgPrice) * qCut;
+                  const txFee = proceeds * fee;
+                  cash += (proceeds - txFee);
+                  totalFees += txFee;
+                  const pnl = (c - gridAvgPrice) * qCut - txFee;
                   const retPct = ((c - gridAvgPrice) / gridAvgPrice) * 100.0;
                   cumRealizedPnL += pnl;
                   trades.push({
@@ -594,10 +612,12 @@
                   if (c <= gridAvgPrice) {
                     const b1 = Math.floor(half / c);
                     if (b1 > 0) {
-                      ensureCashForGrid(b1 * c);
-                      if (cash >= b1 * c) {
+                      ensureCashForGrid(b1 * c * (1.0 + fee));
+                      if (cash >= b1 * c * (1.0 + fee)) {
                         const cost = b1 * c;
-                        cash -= cost;
+                        const txFee = cost * fee;
+                        cash -= (cost + txFee);
+                        totalFees += txFee;
                         gridAvgPrice = (gridAvgPrice * gridQty + cost) / (gridQty + b1);
                         gridQty += b1;
                         trades.push({
@@ -611,10 +631,12 @@
                   if (c <= priceStar) {
                     const b2 = Math.floor(half / c);
                     if (b2 > 0) {
-                      ensureCashForGrid(b2 * c);
-                      if (cash >= b2 * c) {
+                      ensureCashForGrid(b2 * c * (1.0 + fee));
+                      if (cash >= b2 * c * (1.0 + fee)) {
                         const cost = b2 * c;
-                        cash -= cost;
+                        const txFee = cost * fee;
+                        cash -= (cost + txFee);
+                        totalFees += txFee;
                         gridAvgPrice = (gridAvgPrice * gridQty + cost) / (gridQty + b2);
                         gridQty += b2;
                         trades.push({
@@ -628,10 +650,12 @@
                 } else if (c <= priceStar) {
                   const b = Math.floor(dynUnit / c);
                   if (b > 0) {
-                    ensureCashForGrid(b * c);
-                    if (cash >= b * c) {
+                    ensureCashForGrid(b * c * (1.0 + fee));
+                    if (cash >= b * c * (1.0 + fee)) {
                       const cost = b * c;
-                      cash -= cost;
+                      const txFee = cost * fee;
+                      cash -= (cost + txFee);
+                      totalFees += txFee;
                       gridAvgPrice = (gridAvgPrice * gridQty + cost) / (gridQty + b);
                       gridQty += b;
                       trades.push({
@@ -650,10 +674,12 @@
             gridSeed = totalEquity * (isBear ? bearGridCap : bullGridCap);
             const b = Math.floor(Math.min(availGridCash, gridSeed / cycleSplits) / c);
             if (b > 0) {
-              ensureCashForGrid(b * c);
-              if (cash >= b * c) {
+              ensureCashForGrid(b * c * (1.0 + fee));
+              if (cash >= b * c * (1.0 + fee)) {
                 const cost = b * c;
-                cash -= cost;
+                const txFee = cost * fee;
+                cash -= (cost + txFee);
+                totalFees += txFee;
                 gridQty = b;
                 gridAvgPrice = c;
                 trades.push({
@@ -667,26 +693,14 @@
         } else {
           const revDiv = isBear ? 12 : 10;
           if (reverseFirstDay) {
-            if (gridQty > 0) {
-              const sq = Math.max(1, Math.floor(gridQty / revDiv));
-              const proceeds = sq * c;
-              cash += proceeds;
-              const pnl = (c - gridAvgPrice) * sq;
-              const retPct = ((c - gridAvgPrice) / gridAvgPrice) * 100.0;
-              cumRealizedPnL += pnl;
-              gridQty -= sq;
-              trades.push({
-                date: currDate, side: "SELL", type: "GRID", qty: sq, price: c,
-                costBasis: gridAvgPrice, pnl: pnl, retPct: retPct, cumPnL: cumRealizedPnL,
-                reason: "리버스 모드 첫날 방어 매도"
-              });
-            }
             reverseFirstDay = false;
           } else if (c > sma5 && gridQty > 0) {
             const sq = Math.max(1, Math.floor(gridQty / revDiv));
             const proceeds = sq * c;
-            cash += proceeds;
-            const pnl = (c - gridAvgPrice) * sq;
+            const txFee = proceeds * fee;
+            cash += (proceeds - txFee);
+            totalFees += txFee;
+            const pnl = (c - gridAvgPrice) * sq - txFee;
             const retPct = ((c - gridAvgPrice) / gridAvgPrice) * 100.0;
             cumRealizedPnL += pnl;
             gridQty -= sq;
@@ -698,10 +712,12 @@
           } else if (c <= sma5 && availGridCash > c) {
             const b = Math.floor(Math.min(availGridCash, Math.max(cash, liquidPool) / 4.0) / c);
             if (b > 0) {
-              ensureCashForGrid(b * c);
-              if (cash >= b * c) {
+              ensureCashForGrid(b * c * (1.0 + fee));
+              if (cash >= b * c * (1.0 + fee)) {
                 const cost = b * c;
-                cash -= cost;
+                const txFee = cost * fee;
+                cash -= (cost + txFee);
+                totalFees += txFee;
                 gridAvgPrice = (gridAvgPrice * gridQty + cost) / (gridQty + b);
                 gridQty += b;
                 trades.push({
@@ -729,9 +745,11 @@
         if (!soldTqqqToday && targetVal > currentVal * 1.10) {
           const diff = Math.min(targetVal - currentVal, eqForTqqq * 0.10);
           const bQty = Math.floor(diff / tc);
-          if (bQty > 0 && cash >= bQty * tc) {
+          if (bQty > 0 && cash >= bQty * tc * (1.0 + fee)) {
             const cost = bQty * tc;
-            cash -= cost;
+            const txFee = cost * fee;
+            cash -= (cost + txFee);
+            totalFees += txFee;
             anchorAvgPrice = (anchorAvgPrice * anchorQty + cost) / (anchorQty + bQty);
             anchorQty += bQty;
             trades.push({
@@ -740,14 +758,16 @@
               reason: "TQQQ 코어/파킹 매수"
             });
           }
-        } else if (targetVal < currentVal * 0.90 && anchorQty > 0) {
+        } else if (targetVal < currentVal * 0.90 && anchorQty > 0 && !(tBear && tDisp < 0.75)) {
           let sQty = postTqqqRatio === 0.0
             ? Math.min(Math.floor(anchorQty * 0.40) + 1, anchorQty)
             : Math.min(Math.floor((currentVal - targetVal) / tc), Math.floor(anchorQty * 0.40));
           if (sQty > 0) {
             const proceeds = sQty * tc;
-            cash += proceeds;
-            const pnl = (tc - anchorAvgPrice) * sQty;
+            const txFee = proceeds * fee;
+            cash += (proceeds - txFee);
+            totalFees += txFee;
+            const pnl = (tc - anchorAvgPrice) * sQty - txFee;
             const retPct = anchorAvgPrice > 0 ? ((tc - anchorAvgPrice) / anchorAvgPrice) * 100.0 : 0.0;
             cumRealizedPnL += pnl;
             const sellReason = tDisp >= 1.60 ? `TQQQ 과열 분할 익절 (이격도 ${tDisp.toFixed(2)})` : (tBear ? "TQQQ 하락장 현금화" : "TQQQ 비중 조절");
@@ -822,7 +842,7 @@
         totalEquity: cash + anchorQty * lastBar[6] + (sCoreQty + gridQty) * lastBar[1]
       };
 
-      return { trades, daily, cycles, maxDD, overheatTrims, reversionGateBlocks, nextDayState };
+      return { trades, daily, cycles, maxDD, overheatTrims, reversionGateBlocks, totalFees, nextDayState };
     }
 
     function renderNextDayOrders(st) {
@@ -876,7 +896,7 @@
         if (b > 0 && st.cash >= b * st.close) coreDelta = b;
       } else if (tgtSVal < curSVal * 0.80 && curSCoreQty > 0) {
         const sq = tgtSoxlCoreRatio === 0.0
-          ? Math.min(Math.floor(curSCoreQty * 0.40) + 1, curSCoreQty)
+          ? (curSVal < st.totalEquity * 0.04 ? curSCoreQty : Math.min(Math.floor(curSCoreQty * 0.50) + 1, curSCoreQty))
           : Math.min(Math.floor((curSVal - tgtSVal) / st.close), Math.floor(curSCoreQty * 0.40));
         if (sq > 0) coreDelta = -sq;
       }
@@ -898,7 +918,7 @@
         if (bQty > 0 && st.cash >= bQty * st.tqqqClose) {
           addCard("TQQQ 매수", "bg-sky-100 text-sky-800 border-sky-200", "TQQQ 코어/파킹 보충", `TQQQ 종가 부근 ($${st.tqqqClose.toFixed(2)})`, `${bQty.toLocaleString()}주`, `목표 비중 ${(tgtTqqqRatio*100).toFixed(0)}% 맞춤`);
         }
-      } else if (targetVal < curTqqqVal * 0.90 && st.anchorQty > 0) {
+      } else if (targetVal < curTqqqVal * 0.90 && st.anchorQty > 0 && !(tBear && st.tqqqDisp200 < 0.75)) {
         const sQty = tgtTqqqRatio === 0.0
           ? Math.min(Math.floor(st.anchorQty * 0.40) + 1, st.anchorQty)
           : Math.min(Math.floor((curTqqqVal - targetVal) / st.tqqqClose), Math.floor(st.anchorQty * 0.40));
@@ -982,6 +1002,9 @@
       const start = document.getElementById("inStartDate").value;
       const end = document.getElementById("inEndDate").value;
       const capital = parseFloat(document.getElementById("inCapital").value) || 10000.0;
+      const feePctVal = parseFloat(document.getElementById("inFeePct").value);
+      const feePct = isNaN(feePctVal) || feePctVal < 0 ? 0.0 : feePctVal;
+      const feeRate = feePct / 100.0;
 
       const subBars = ALL_BARS.filter(b => b[0] >= start && b[0] <= end);
       if (subBars.length === 0) {
@@ -989,7 +1012,7 @@
         return;
       }
 
-      const result = runQuantumEngine(subBars, capital);
+      const result = runQuantumEngine(subBars, capital, feeRate);
       currentTrades = result.trades;
       currentDaily = result.daily;
       renderNextDayOrders(result.nextDayState);
@@ -1025,7 +1048,7 @@
 
       // Render KPIs
       document.getElementById("kpiFinalEquity").textContent = `$${Math.round(finalEq).toLocaleString()}`;
-      document.getElementById("kpiNetProfit").textContent = `순익 ${totalProfit >= 0 ? '+' : ''}$${Math.round(totalProfit).toLocaleString()}`;
+      document.getElementById("kpiNetProfit").textContent = `순익 ${totalProfit >= 0 ? '+' : ''}$${Math.round(totalProfit).toLocaleString()}${feePct > 0 ? ` (수수료 -$${Math.round(result.totalFees || 0).toLocaleString()})` : ""}`;
       
       document.getElementById("kpiTotalReturn").textContent = `${totalRet >= 0 ? '+' : ''}${totalRet.toFixed(2)}%`;
       document.getElementById("kpiTotalReturn").className = `text-lg sm:text-xl font-bold font-mono mt-1 ${totalRet >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
