@@ -176,7 +176,7 @@
       <!-- Reserve Stock (TQQQ as Future Cash) -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5 pt-1 border-t border-pink-100/80">
         <div class="space-y-1">
-          <label for="inTqqqQty" class="block text-xs font-bold text-sky-800">보유 TQQQ (예비 현금)</label>
+          <label for="inTqqqQty" class="block text-xs font-bold text-sky-800">TQQQ 코어 보유수량</label>
           <div class="relative">
             <input type="number" inputmode="numeric" id="inTqqqQty" value="0" step="1" min="0" class="field-input w-full rounded-2xl pl-3 pr-8 py-2 text-sm font-mono font-bold text-sky-800 border-sky-200 bg-sky-50/40">
             <span class="absolute right-3 top-1/2 -translate-y-1/2 text-sky-700/60 text-xs font-bold">주</span>
@@ -191,7 +191,7 @@
         </div>
         <div class="col-span-2 flex items-center">
           <div class="w-full rounded-2xl bg-sky-50/70 border border-sky-200/80 px-3.5 py-2 flex items-center justify-between text-xs">
-            <span class="font-bold text-sky-800">미래 현금 합산 (현금 + TQQQ)</span>
+            <span class="font-bold text-sky-800">유동성 합계 (현금 + TQQQ)</span>
             <span id="outReserveSummary" class="font-mono font-extrabold text-sky-900">$9,856.35</span>
           </div>
         </div>
@@ -511,7 +511,7 @@
       document.getElementById("outTotalEquity").textContent = `$${Math.round(totalEquity).toLocaleString()}`;
       document.getElementById("valCurrentCash").textContent = `$${effectiveCash.toFixed(2)}`;
       document.getElementById("subCurrentCash").textContent = tqqqVal > 0
-        ? `예비 ${cashPct.toFixed(1)}% (현금 $${Math.round(cash).toLocaleString()} + TQQQ $${Math.round(tqqqVal).toLocaleString()})`
+        ? `유동성 ${cashPct.toFixed(1)}% (현금 $${Math.round(cash).toLocaleString()} + TQQQ $${Math.round(tqqqVal).toLocaleString()})`
         : `현금 ${cashPct.toFixed(1)}% · 주식 ${stockPct.toFixed(1)}%`;
       document.getElementById("subVaultReserve").textContent = `1회차 한도: $${Math.round(unitBudget).toLocaleString()} (예비금 $${Math.round(vaultReserve).toLocaleString()})`;
 
