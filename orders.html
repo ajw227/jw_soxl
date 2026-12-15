@@ -553,26 +553,31 @@
               copyText: `[TQQQ 매수 LOC] $${tBuyLoc} 이하 / ${bTqqq}주`
             });
           }
-        } else if (diffVal < -totalEquity * 0.05 && tqqqQty > 0 && !(tBear && tDisp < 0.75)) {
-          const sTqqq = Math.min(tqqqQty, Math.max(1, Math.floor(Math.min(-diffVal / tqqqPrice, tqqqQty * 0.40))));
-          const tSellLoc = Math.max(0.01, tqqqPrice * 0.85).toFixed(2);
-          orders.push({
-            type: "SELL", side: "SELL", orderType: "TQQQ 코어",
-            rawQty: sTqqq, rawPrice: tSellLoc,
-            badge: "TQQQ 현금화 LOC 매도", badgeColor: "bg-amber-100 text-amber-800 border-amber-200",
-            title: `TQQQ 비중 축소 (목표 ${(tgtTqqqRatio * 100).toFixed(0)}%)`,
-            priceStr: `$${tSellLoc} 이상 (또는 MOC)`, qtyStr: `${sTqqq.toLocaleString()} 주`,
-            amountStr: `+$${Math.round(sTqqq * tqqqPrice).toLocaleString()}`,
-            reason: tBear ? "TQQQ 하락장 방어를 위해 종가 현금화합니다 (-15% 하한 LOC)." : "목표 비중에 맞춰 일부 종가 현금화합니다 (-15% 하한 LOC).",
-            copyText: `[TQQQ 매도 LOC] $${tSellLoc} 이상 / ${sTqqq}주`
-          });
         } else {
-          orders.push({
-            type: "WAIT",
-            badge: "TQQQ 유지",
-            title: `TQQQ ${tqqqQty.toLocaleString()}주 유지 (현재 ${totalEquity > 0 ? (tqqqVal / totalEquity * 100).toFixed(1) : "0.0"}% · 목표 ${(tgtTqqqRatio * 100).toFixed(0)}%${cash < tqqqPrice && tqqqQty === 0 ? " · 잔금 부족" : " 범위 내"})`,
-            reason: ""
-          });
+          const effTgtTqqqVal = (tBear && tDisp < 0.75) ? Math.max(tgtTqqqVal, totalEquity * 0.15) : tgtTqqqVal;
+          const effSellDiff = tqqqVal - effTgtTqqqVal;
+          if (effSellDiff > totalEquity * 0.05 && tqqqQty > 0) {
+            const sTqqq = Math.min(tqqqQty, Math.max(1, Math.floor(Math.min(effSellDiff / tqqqPrice, tqqqQty * 0.40))));
+            const tSellLoc = Math.max(0.01, tqqqPrice * 0.85).toFixed(2);
+            const effPct = (effTgtTqqqVal / totalEquity * 100).toFixed(0);
+            orders.push({
+              type: "SELL", side: "SELL", orderType: "TQQQ 코어",
+              rawQty: sTqqq, rawPrice: tSellLoc,
+              badge: "TQQQ 현금화 LOC 매도", badgeColor: "bg-amber-100 text-amber-800 border-amber-200",
+              title: `TQQQ 비중 축소 (목표 ${effPct}%)`,
+              priceStr: `$${tSellLoc} 이상 (또는 MOC)`, qtyStr: `${sTqqq.toLocaleString()} 주`,
+              amountStr: `+$${Math.round(sTqqq * tqqqPrice).toLocaleString()}`,
+              reason: tBear ? "TQQQ 하락장 방어를 위해 초과 비중을 현금화합니다 (-15% 하한 LOC)." : "목표 비중에 맞춰 일부 종가 현금화합니다 (-15% 하한 LOC).",
+              copyText: `[TQQQ 매도 LOC] $${tSellLoc} 이상 / ${sTqqq}주`
+            });
+          } else {
+            orders.push({
+              type: "WAIT",
+              badge: "TQQQ 유지",
+              title: `TQQQ ${tqqqQty.toLocaleString()}주 유지 (현재 ${totalEquity > 0 ? (tqqqVal / totalEquity * 100).toFixed(1) : "0.0"}% · 목표 ${(tgtTqqqRatio * 100).toFixed(0)}%${(tBear && tDisp < 0.75 && tqqqQty > 0) ? " · 과매도 바닥 보호(15%↓)" : (cash < tqqqPrice && tqqqQty === 0 ? " · 잔금 부족" : " 범위 내")})`,
+              reason: ""
+            });
+          }
         }
       }
 
