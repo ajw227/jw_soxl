@@ -10,6 +10,20 @@ import pandas as pd
 import yfinance as yf
 
 
+def _fill_trailing_nan_close(ticker: yf.Ticker, df_new: pd.DataFrame) -> pd.DataFrame:
+    """Fill trailing NaN Close in yfinance history using fast_info.last_price."""
+    if df_new.empty or "Close" not in df_new.columns:
+        return df_new
+    if pd.isna(df_new["Close"].iloc[-1]):
+        try:
+            last_px = getattr(ticker.fast_info, "last_price", None)
+            if last_px and float(last_px) > 0:
+                df_new.iloc[-1, df_new.columns.get_loc("Close")] = float(last_px)
+        except Exception:
+            pass
+    return df_new
+
+
 def main():
     base_dir = Path(__file__).resolve().parent
     csv_path = base_dir / "data" / "SOXL_1d.csv"
@@ -29,6 +43,7 @@ def main():
         cols = ["datetime", "Close", "High", "Low", "Open", "Volume"]
         df_new = df_new[[c for c in cols if c in df_new.columns]]
         df_new["Close"] = pd.to_numeric(df_new["Close"], errors="coerce")
+        df_new = _fill_trailing_nan_close(ticker, df_new)
         df_new = df_new.dropna(subset=["Close"])
         combined = pd.concat([df_old, df_new], ignore_index=True)
     else:
@@ -52,15 +67,16 @@ def main():
     tqqq_sma50 = None
     tqqq_sma200 = None
     try:
+        t_ticker = yf.Ticker("TQQQ")
         if tqqq_csv_path.exists():
             df_t_old = pd.read_csv(tqqq_csv_path)
             df_t_old["datetime"] = df_t_old["datetime"].astype(str).str.slice(0, 10)
             df_t_old["Close"] = pd.to_numeric(df_t_old["Close"], errors="coerce")
             df_t_old = df_t_old.dropna(subset=["Close"])
-            tqqq_hist = yf.Ticker("TQQQ").history(period="1mo")
+            tqqq_hist = t_ticker.history(period="1mo")
         else:
             df_t_old = pd.DataFrame(columns=["datetime", "Close", "High", "Low", "Open", "Volume"])
-            tqqq_hist = yf.Ticker("TQQQ").history(start="2010-02-01")
+            tqqq_hist = t_ticker.history(start="2010-02-01")
 
         if not tqqq_hist.empty:
             tqqq_hist.index.name = "datetime"
@@ -69,8 +85,9 @@ def main():
             cols = ["datetime", "Close", "High", "Low", "Open", "Volume"]
             df_t_new = df_t_new[[c for c in cols if c in df_t_new.columns]]
             df_t_new["Close"] = pd.to_numeric(df_t_new["Close"], errors="coerce")
+            df_t_new = _fill_trailing_nan_close(t_ticker, df_t_new)
             df_t_new = df_t_new.dropna(subset=["Close"])
-            t_combined = pd.concat([df_t_old, df_t_new], ignore_index=True)
+            t_combined = pd.concat([df_t_old, df_t_new], ignore_index=True) if not df_t_old.empty else df_t_new
         else:
             t_combined = df_t_old
 
