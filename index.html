@@ -643,28 +643,30 @@
         if (diffVal > totalEquity * 0.05 && cash >= tqqqPrice) {
           const bTqqq = Math.floor(Math.min(diffVal, cash, totalEquity * 0.10) / tqqqPrice);
           if (bTqqq > 0) {
+            const tBuyLoc = (tqqqPrice * 1.15).toFixed(2);
             orders.push({
               type: "BUY", side: "BUY", orderType: "TQQQ 코어",
-              rawQty: bTqqq, rawPrice: tqqqPrice.toFixed(2),
-              badge: "TQQQ 파킹 매수", badgeColor: "bg-emerald-100 text-emerald-800 border-emerald-200",
+              rawQty: bTqqq, rawPrice: tBuyLoc,
+              badge: "TQQQ 파킹 LOC 매수", badgeColor: "bg-emerald-100 text-emerald-800 border-emerald-200",
               title: `TQQQ 코어 보충 (목표 ${(tgtTqqqRatio * 100).toFixed(0)}%)`,
-              priceStr: `$${tqqqPrice.toFixed(2)} 부근`, qtyStr: `${bTqqq.toLocaleString()} 주`,
+              priceStr: `$${tBuyLoc} 이하 (또는 MOC)`, qtyStr: `${bTqqq.toLocaleString()} 주`,
               amountStr: `$${Math.round(bTqqq * tqqqPrice).toLocaleString()}`,
-              reason: "유휴 현금을 TQQQ 상승장 코어에 파킹합니다.",
-              copyText: `[TQQQ 매수] $${tqqqPrice.toFixed(2)} / ${bTqqq}주`
+              reason: "유휴 현금을 TQQQ 상승장 코어에 종가 파킹합니다 (+15% 상한 LOC).",
+              copyText: `[TQQQ 매수 LOC] $${tBuyLoc} 이하 / ${bTqqq}주`
             });
           }
         } else if (diffVal < -totalEquity * 0.05 && tqqqQty > 0 && !(tBear && tDisp < 0.75)) {
           const sTqqq = Math.min(tqqqQty, Math.max(1, Math.floor(Math.min(-diffVal / tqqqPrice, tqqqQty * 0.40))));
+          const tSellLoc = Math.max(0.01, tqqqPrice * 0.85).toFixed(2);
           orders.push({
             type: "SELL", side: "SELL", orderType: "TQQQ 코어",
-            rawQty: sTqqq, rawPrice: tqqqPrice.toFixed(2),
-            badge: "TQQQ 현금화", badgeColor: "bg-amber-100 text-amber-800 border-amber-200",
+            rawQty: sTqqq, rawPrice: tSellLoc,
+            badge: "TQQQ 현금화 LOC 매도", badgeColor: "bg-amber-100 text-amber-800 border-amber-200",
             title: `TQQQ 비중 축소 (목표 ${(tgtTqqqRatio * 100).toFixed(0)}%)`,
-            priceStr: `$${tqqqPrice.toFixed(2)} 부근`, qtyStr: `${sTqqq.toLocaleString()} 주`,
+            priceStr: `$${tSellLoc} 이상 (또는 MOC)`, qtyStr: `${sTqqq.toLocaleString()} 주`,
             amountStr: `+$${Math.round(sTqqq * tqqqPrice).toLocaleString()}`,
-            reason: tBear ? "TQQQ 하락장 방어를 위해 현금화합니다." : "목표 비중에 맞춰 일부 현금화합니다.",
-            copyText: `[TQQQ 매도] $${tqqqPrice.toFixed(2)} / ${sTqqq}주`
+            reason: tBear ? "TQQQ 하락장 방어를 위해 종가 현금화합니다 (-15% 하한 LOC)." : "목표 비중에 맞춰 일부 종가 현금화합니다 (-15% 하한 LOC).",
+            copyText: `[TQQQ 매도 LOC] $${tSellLoc} 이상 / ${sTqqq}주`
           });
         }
       }

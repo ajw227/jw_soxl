@@ -988,8 +988,13 @@ def main():
         if (sq > 0) coreDelta = -sq;
       }}
       if (tgtSoxlCoreRatio > 0 || curSCoreQty > 0) {{
-        const coreActionTxt = coreDelta > 0 ? `+${{coreDelta.toLocaleString()}}주 매수` : (coreDelta < 0 ? `${{coreDelta.toLocaleString()}}주 매도` : "유지");
-        addCard("SOXL 코어", "bg-indigo-100 text-indigo-800 border-indigo-200", `${{soxlStronger ? "SOXL 모멘텀 코어" : "SOXL 코어 축소"}} (${{coreActionTxt}})`, `목표 비중 ${{(tgtSoxlCoreRatio*100).toFixed(0)}}% (200d 이격 비교)`, `${{curSCoreQty.toLocaleString()}}주`, soxlStronger ? "반도체 주도장 -> 코어 25% 병행" : "모멘텀 약화 -> 비중 축소");
+        const coreActionTxt = coreDelta > 0 ? `+${{coreDelta.toLocaleString()}}주 매수` : (coreDelta < 0 ? `${{Math.abs(coreDelta).toLocaleString()}}주 매도` : "유지");
+        const coreLocPx = coreDelta > 0 ? (st.close * 1.15).toFixed(2) : Math.max(0.01, st.close * 0.85).toFixed(2);
+        const coreCond = coreDelta > 0
+          ? `LOC 매수 $${{coreLocPx}} 이하 (또는 MOC)`
+          : (coreDelta < 0 ? `LOC 매도 $${{coreLocPx}} 이상 (또는 MOC)` : `목표 비중 ${{(tgtSoxlCoreRatio*100).toFixed(0)}}% 유지`);
+        const coreQtyBadge = coreDelta !== 0 ? `${{Math.abs(coreDelta).toLocaleString()}}주` : `${{curSCoreQty.toLocaleString()}}주`;
+        addCard("SOXL 코어", "bg-indigo-100 text-indigo-800 border-indigo-200", `${{soxlStronger ? "SOXL 모멘텀 코어" : "SOXL 코어 축소"}} (${{coreActionTxt}})`, coreCond, coreQtyBadge, `현재 보유 ${{curSCoreQty.toLocaleString()}}주 · 목표 비중 ${{(tgtSoxlCoreRatio*100).toFixed(0)}}%`);
       }}
 
       let tgtTqqqRatio = tBull ? (st.bullTqqq - tgtSoxlCoreRatio) : (!tBear && st.anchorQty > 0 ? st.bullTqqq * 0.5 : st.bearTqqq);
@@ -1003,14 +1008,16 @@ def main():
       if (targetVal > curTqqqVal * 1.10) {{
         const bQty = Math.floor(Math.min(targetVal - curTqqqVal, st.totalEquity * 0.10) / st.tqqqClose);
         if (bQty > 0 && st.cash >= bQty * st.tqqqClose) {{
-          addCard("TQQQ 매수", "bg-sky-100 text-sky-800 border-sky-200", "TQQQ 코어/파킹 보충", `TQQQ 종가 부근 ($${{st.tqqqClose.toFixed(2)}})`, `${{bQty.toLocaleString()}}주`, `목표 비중 ${{(tgtTqqqRatio*100).toFixed(0)}}% 맞춤`);
+          const tBuyLoc = (st.tqqqClose * 1.15).toFixed(2);
+          addCard("TQQQ 매수", "bg-sky-100 text-sky-800 border-sky-200", "TQQQ 코어/파킹 보충", `LOC 매수 $${{tBuyLoc}} 이하 (또는 MOC)`, `${{bQty.toLocaleString()}}주`, `현재가 $${{st.tqqqClose.toFixed(2)}} 기준 · 목표 비중 ${{(tgtTqqqRatio*100).toFixed(0)}}%`);
         }}
       }} else if (targetVal < curTqqqVal * 0.90 && st.anchorQty > 0 && !(tBear && st.tqqqDisp200 < 0.75)) {{
         const sQty = tgtTqqqRatio === 0.0
           ? Math.min(Math.floor(st.anchorQty * 0.40) + 1, st.anchorQty)
           : Math.min(Math.floor((curTqqqVal - targetVal) / st.tqqqClose), Math.floor(st.anchorQty * 0.40));
         if (sQty > 0) {{
-          addCard("TQQQ 매도", "bg-rose-100 text-rose-800 border-rose-200", "TQQQ 비중 축소", `TQQQ 종가 매도 ($${{st.tqqqClose.toFixed(2)}})`, `${{sQty.toLocaleString()}}주`, `목표 비중 ${{(tgtTqqqRatio*100).toFixed(0)}}% 축소`);
+          const tSellLoc = Math.max(0.01, st.tqqqClose * 0.85).toFixed(2);
+          addCard("TQQQ 매도", "bg-rose-100 text-rose-800 border-rose-200", "TQQQ 비중 축소", `LOC 매도 $${{tSellLoc}} 이상 (또는 MOC)`, `${{sQty.toLocaleString()}}주`, `현재가 $${{st.tqqqClose.toFixed(2)}} 기준 · 목표 비중 ${{(tgtTqqqRatio*100).toFixed(0)}}%`);
         }}
       }} else {{
         addCard("TQQQ 유지", "bg-emerald-50 text-emerald-700 border-emerald-200", `TQQQ 코어 보유 중 (${{tBull ? "상승장" : (tBear ? "하락장" : "중립")}})`, `현재 비중 ${{(curTqqqVal/st.totalEquity*100).toFixed(1)}}%`, `${{st.anchorQty.toLocaleString()}}주`, `목표 비중 ${{(tgtTqqqRatio*100).toFixed(0)}}% 범위 내`);
@@ -1028,7 +1035,8 @@ def main():
           const nextSplits = isBear ? st.bearSplit : st.bullSplit;
           const nextSeed = st.totalEquity * (isBear ? st.bearGridCap : st.bullGridCap);
           const bQty = Math.floor(Math.min(availGridCash, nextSeed / nextSplits) / st.close);
-          addCard("SOXL 신규", "bg-sky-100 text-sky-800 border-sky-200", `SOXL ${{nextSplits}}분할 1회차`, `$${{st.close.toFixed(2)}} 부근 LOC`, `${{bQty.toLocaleString()}}주`, `1회 예산 $${{Math.round(nextSeed/nextSplits).toLocaleString()}}`);
+          const initLoc = (st.close * 1.15).toFixed(2);
+          addCard("SOXL 신규", "bg-sky-100 text-sky-800 border-sky-200", `SOXL ${{nextSplits}}분할 1회차`, `LOC 매수 $${{initLoc}} 이하 (또는 MOC)`, `${{bQty.toLocaleString()}}주`, `현재가 $${{st.close.toFixed(2)}} 기준 · 1회 예산 $${{Math.round(nextSeed/nextSplits).toLocaleString()}}`);
         }} else {{
           const gridUnit = st.gridSeed / st.cycleSplits;
           const T = gridUnit > 0 ? investedGrid / gridUnit : 0;
