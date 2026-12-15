@@ -195,15 +195,28 @@
 
           <!-- 3. 현금 -->
           <div class="rounded-2xl bg-amber-50/55 border border-amber-200/80 p-3 sm:p-3.5 space-y-2.5">
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between gap-2">
               <span class="text-xs font-extrabold text-amber-800 flex items-center gap-1.5"><span>💰</span> <span>현금 (예수금)</span></span>
-              <span class="text-[10px] text-amber-800/75 font-mono">유동성 합계 <strong id="outReserveSummary" class="text-amber-950">$9,856.35</strong></span>
+              <span class="text-[10px] text-amber-800/75 font-mono">유동성 <strong id="outReserveSummary" class="text-amber-950">$9,856.35</strong></span>
             </div>
-            <div class="space-y-1">
-              <label for="inCash" class="block text-[11px] font-bold text-amber-800">남은 현금 잔고</label>
-              <div class="relative">
-                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-amber-500 font-mono font-bold text-xs">$</span>
-                <input type="number" inputmode="decimal" id="inCash" value="9856.35" step="10" min="0" class="field-input w-full rounded-xl pl-7 pr-3 py-2 text-xs sm:text-sm font-mono font-bold text-amber-800 border-amber-200 bg-white/80">
+            <div class="grid grid-cols-3 gap-2">
+              <div class="space-y-1">
+                <label for="inCash" class="block text-[11px] font-bold text-amber-800">달러 ($)</label>
+                <div class="relative">
+                  <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-amber-500 font-mono font-bold text-xs">$</span>
+                  <input type="number" inputmode="decimal" id="inCash" value="9856.35" step="10" min="0" class="field-input w-full rounded-xl pl-6 pr-2 py-2 text-xs sm:text-sm font-mono font-bold text-amber-800 border-amber-200 bg-white/80">
+                </div>
+              </div>
+              <div class="space-y-1">
+                <label for="inCashKrw" class="block text-[11px] font-bold text-amber-800">원화 (₩)</label>
+                <div class="relative">
+                  <span class="absolute left-2 top-1/2 -translate-y-1/2 text-amber-500 font-mono font-bold text-[11px]">₩</span>
+                  <input type="number" inputmode="numeric" id="inCashKrw" value="0" step="10000" min="0" class="field-input w-full rounded-xl pl-5 pr-2 py-2 text-xs sm:text-sm font-mono font-bold text-amber-800 border-amber-200 bg-white/80">
+                </div>
+              </div>
+              <div class="space-y-1">
+                <label for="inUsdKrw" class="block text-[11px] font-bold text-amber-800">환율 (₩/$)</label>
+                <input type="number" inputmode="decimal" id="inUsdKrw" value="1338.86" step="1" min="100" class="field-input w-full rounded-xl px-2.5 py-2 text-xs sm:text-sm font-mono font-bold text-amber-900 border-amber-200 bg-white/80">
               </div>
             </div>
           </div>
@@ -349,6 +362,7 @@
       document.getElementById("inQty").value = acc.qty ?? 0;
       document.getElementById("inAvgPrice").value = acc.avgPrice ?? 0;
       document.getElementById("inCash").value = acc.cash ?? 0;
+      document.getElementById("inCashKrw").value = acc.cashKrw ?? 0;
       document.getElementById("inTqqqQty").value = acc.tqqqQty ?? 0;
       renderModeToggle();
     }
@@ -459,8 +473,17 @@
         ? ([...LAST_200_CLOSES.slice(195, 199), close].reduce((a, b) => a + b, 0) / 5.0)
         : window._soxlSma5;
 
-      let cash = parseFloat(document.getElementById("inCash").value);
-      if (isNaN(cash) || cash < 0) cash = 0;
+      let cashUsd = parseFloat(document.getElementById("inCash").value);
+      if (isNaN(cashUsd) || cashUsd < 0) cashUsd = 0;
+
+      let cashKrw = parseFloat(document.getElementById("inCashKrw").value);
+      if (isNaN(cashKrw) || cashKrw < 0) cashKrw = 0;
+
+      let usdKrw = parseFloat(document.getElementById("inUsdKrw").value);
+      if (isNaN(usdKrw) || usdKrw <= 0) usdKrw = 1338.86;
+
+      const krwInUsd = cashKrw / usdKrw;
+      const cash = cashUsd + krwInUsd;
 
       let tqqqQty = parseInt(document.getElementById("inTqqqQty").value, 10);
       if (isNaN(tqqqQty) || tqqqQty < 0) tqqqQty = 0;
@@ -478,13 +501,14 @@
       if (activeAcc) {
         activeAcc.qty = qty;
         activeAcc.avgPrice = avgPrice;
-        activeAcc.cash = cash;
+        activeAcc.cash = cashUsd;
+        activeAcc.cashKrw = cashKrw;
         activeAcc.tqqqQty = tqqqQty;
         saveAccounts();
       }
 
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ qty, avgPrice, close, sma200, sma50, cash, tqqqQty, tqqqPrice }));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ qty, avgPrice, close, sma200, sma50, cash: cashUsd, cashKrw, usdKrw, tqqqQty, tqqqPrice }));
       } catch (e) {}
 
       // Market Regime Badge
@@ -523,8 +547,8 @@
 
       document.getElementById("outTotalEquity").textContent = `$${Math.round(totalEquity).toLocaleString()}`;
       document.getElementById("valCurrentCash").textContent = `$${effectiveCash.toFixed(2)}`;
-      document.getElementById("subCurrentCash").textContent = tqqqVal > 0
-        ? `유동성 ${cashPct.toFixed(1)}% (현금 $${Math.round(cash).toLocaleString()} + TQQQ $${Math.round(tqqqVal).toLocaleString()})`
+      document.getElementById("subCurrentCash").textContent = tqqqVal > 0 || cashKrw > 0
+        ? `유동성 ${cashPct.toFixed(1)}% ($${Math.round(cashUsd).toLocaleString()}${cashKrw > 0 ? ` + ₩${Math.round(cashKrw).toLocaleString()}` : ""}${tqqqVal > 0 ? ` + TQQQ $${Math.round(tqqqVal).toLocaleString()}` : ""})`
         : `현금 ${cashPct.toFixed(1)}% · 주식 ${stockPct.toFixed(1)}%`;
       document.getElementById("subVaultReserve").textContent = `1회차 한도: $${Math.round(unitBudget).toLocaleString()} (예비금 $${Math.round(vaultReserve).toLocaleString()})`;
 
@@ -1078,6 +1102,7 @@
             if (d.ok && d.price) {
               document.getElementById("inPrice").value = d.price.toFixed(2);
               if (d.tqqqPrice) document.getElementById("inTqqqPrice").value = Number(d.tqqqPrice).toFixed(2);
+              if (d.usdKrw) document.getElementById("inUsdKrw").value = Number(d.usdKrw).toFixed(2);
               if (d.tqqqSma50) window._tqqqSma50 = Number(d.tqqqSma50);
               if (d.tqqqSma200) window._tqqqSma200 = Number(d.tqqqSma200);
               if (d.history && Array.isArray(d.history.closes) && d.history.closes.length >= 5) {
@@ -1117,6 +1142,7 @@
         if (saved) {
           const d = JSON.parse(saved);
           if (d.close) document.getElementById("inPrice").value = d.close;
+          if (d.usdKrw) document.getElementById("inUsdKrw").value = d.usdKrw;
           if (d.tqqqPrice) document.getElementById("inTqqqPrice").value = d.tqqqPrice;
           if (d.sma200) document.getElementById("inSMA200").value = d.sma200;
           if (d.sma50) document.getElementById("inSMA50").value = d.sma50;
@@ -1129,7 +1155,7 @@
       document.getElementById("btnModeNormal").addEventListener("click", () => setAccountMode("normal"));
       document.getElementById("btnModeBear").addEventListener("click", () => setAccountMode("bear"));
 
-      ["inQty", "inAvgPrice", "inPrice", "inCash", "inTqqqQty", "inTqqqPrice", "inSMA200", "inSMA50"].forEach(id => {
+      ["inQty", "inAvgPrice", "inPrice", "inCash", "inCashKrw", "inUsdKrw", "inTqqqQty", "inTqqqPrice", "inSMA200", "inSMA50"].forEach(id => {
         document.getElementById(id).addEventListener("input", () => {
           calculateOrders(id === "inPrice");
         });

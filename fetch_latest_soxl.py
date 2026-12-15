@@ -101,6 +101,21 @@ def main():
     except Exception:
         pass
 
+    usd_krw = None
+    try:
+        fx_ticker = yf.Ticker("KRW=X")
+        fx_hist = fx_ticker.history(period="5d")
+        if not fx_hist.empty and "Close" in fx_hist.columns:
+            fx_valid = pd.to_numeric(fx_hist["Close"], errors="coerce").dropna()
+            if not fx_valid.empty:
+                usd_krw = round(float(fx_valid.iloc[-1]), 2)
+        if usd_krw is None:
+            last_fx = getattr(fx_ticker.fast_info, "last_price", None)
+            if last_fx and float(last_fx) > 0:
+                usd_krw = round(float(last_fx), 2)
+    except Exception:
+        pass
+
     latest = {
         "ok": True,
         "date": dates[-1],
@@ -108,6 +123,7 @@ def main():
         "tqqqPrice": tqqq_price,
         "tqqqSma50": tqqq_sma50,
         "tqqqSma200": tqqq_sma200,
+        "usdKrw": usd_krw,
         "sma50": round(sum(closes[-50:]) / len(closes[-50:]), 4),
         "sma200": round(sum(closes[-200:]) / len(closes[-200:]), 4),
         "history": {
