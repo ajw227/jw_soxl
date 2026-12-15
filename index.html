@@ -121,10 +121,6 @@
           <span id="regimeIndicatorBadge" class="text-[11px] font-bold px-3 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200">
             📉 하락장 역배열
           </span>
-          <div class="inline-flex rounded-xl bg-amber-50 p-0.5 border border-amber-200">
-            <button id="btnModeNormal" type="button" class="px-2.5 py-0.5 rounded-lg text-[11px] font-bold transition cursor-pointer bg-white text-[#4a3728] shadow-sm">보통 모드</button>
-            <button id="btnModeBear" type="button" class="px-2.5 py-0.5 rounded-lg text-[11px] font-bold transition cursor-pointer text-amber-800/70">하락장 모드</button>
-          </div>
         </div>
         <div class="flex items-center gap-2">
           <span id="lastUpdatedSpan" class="text-[11px] text-amber-800/70 font-mono">시세 대기 중</span>
@@ -302,30 +298,6 @@
       return accountsState.accounts.find(a => a.id === accountsState.activeId) || accountsState.accounts[0];
     }
 
-    function renderModeToggle() {
-      const acc = getActiveAccount();
-      const isBear = acc && acc.mode === "bear";
-      const btnN = document.getElementById("btnModeNormal");
-      const btnB = document.getElementById("btnModeBear");
-      if (!btnN || !btnB) return;
-      btnN.className = !isBear
-        ? "px-2.5 py-0.5 rounded-lg text-[11px] font-bold transition cursor-pointer bg-white text-[#4a3728] shadow-sm"
-        : "px-2.5 py-0.5 rounded-lg text-[11px] font-bold transition cursor-pointer text-amber-800/70 hover:text-[#4a3728]";
-      btnB.className = isBear
-        ? "px-2.5 py-0.5 rounded-lg text-[11px] font-bold transition cursor-pointer bg-rose-500 text-white shadow-sm"
-        : "px-2.5 py-0.5 rounded-lg text-[11px] font-bold transition cursor-pointer text-amber-800/70 hover:text-rose-700";
-    }
-
-    function setAccountMode(mode) {
-      const acc = getActiveAccount();
-      if (!acc || acc.mode === mode) return;
-      acc.mode = mode;
-      saveAccounts();
-      renderModeToggle();
-      calculateOrders(false);
-      showToast(mode === "bear" ? "하락장 모드(28분할 · 목표 +20% · 비중 65%) 적용" : "보통 모드(16분할 · 목표 +24% · 비중 55%) 적용");
-    }
-
     function saveAccounts() {
       try {
         localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(accountsState));
@@ -364,7 +336,6 @@
       document.getElementById("inCash").value = acc.cash ?? 0;
       document.getElementById("inCashKrw").value = acc.cashKrw ?? 0;
       document.getElementById("inTqqqQty").value = acc.tqqqQty ?? 0;
-      renderModeToggle();
     }
 
     function renderAccountBar() {
@@ -511,15 +482,16 @@
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ qty, avgPrice, close, sma200, sma50, cash: cashUsd, cashKrw, usdKrw, tqqqQty, tqqqPrice }));
       } catch (e) {}
 
-      // Market Regime Badge
+      // Market Regime Badge (Auto-detected like backtest: Bear when close < 200SMA * 0.95)
+      const isBear = close < sma200 * 0.95;
       const sma200Diff = sma200 > 0 ? ((close - sma200) / sma200) * 100 : 0;
       const regimeBadge = document.getElementById("regimeIndicatorBadge");
-      if (close < sma200) {
+      if (isBear) {
         regimeBadge.className = "text-[11px] font-bold px-3 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200";
-        regimeBadge.textContent = `📉 하락장 역배열 (200일선 대비 ${sma200Diff.toFixed(1)}%)`;
+        regimeBadge.textContent = `📉 하락장 자동전환 (${sma200Diff.toFixed(1)}% · 28분할·+20%)`;
       } else {
         regimeBadge.className = "text-[11px] font-bold px-3 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200";
-        regimeBadge.textContent = `📈 상승장 정배열 (200일선 대비 +${sma200Diff.toFixed(1)}%)`;
+        regimeBadge.textContent = `📈 일반/상승장 (${sma200Diff >= 0 ? "+" : ""}${sma200Diff.toFixed(1)}% · 16분할·+24%)`;
       }
 
       // Price diff
@@ -538,7 +510,6 @@
       const vaultReserve = totalEquity * 0.03;
       const spendableCash = Math.max(0, effectiveCash - vaultReserve);
 
-      const isBear = activeAcc && activeAcc.mode === "bear";
       const gridSplit = isBear ? 28 : 16;
       const gridShare = isBear ? 0.65 : 0.55;
       const gridTarget = isBear ? 20.0 : 24.0;
@@ -1152,8 +1123,6 @@
       document.getElementById("btnAddAccount").addEventListener("click", addAccount);
       document.getElementById("btnRenameAccount").addEventListener("click", renameAccount);
       document.getElementById("btnDeleteAccount").addEventListener("click", deleteAccount);
-      document.getElementById("btnModeNormal").addEventListener("click", () => setAccountMode("normal"));
-      document.getElementById("btnModeBear").addEventListener("click", () => setAccountMode("bear"));
 
       ["inQty", "inAvgPrice", "inPrice", "inCash", "inCashKrw", "inUsdKrw", "inTqqqQty", "inTqqqPrice", "inSMA200", "inSMA50"].forEach(id => {
         document.getElementById(id).addEventListener("input", () => {
