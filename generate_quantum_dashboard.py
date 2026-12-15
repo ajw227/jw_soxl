@@ -124,9 +124,9 @@ def main():
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <h1 class="text-base sm:text-xl font-cute text-[#4a3728] truncate">JW 퀀트 백테스트</h1>
-            <span class="hidden sm:inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-700 border border-sky-200 shrink-0">Mathematix v2.5</span>
+            <span class="hidden sm:inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-700 border border-sky-200 shrink-0">Dual Quant V4</span>
           </div>
-          <p class="hidden sm:block text-[11px] text-amber-800/70 truncate">과매도 바닥 손절 차단 + 200 SMA 버블 이격도 분할 익절 백테스트</p>
+          <p class="hidden sm:block text-[11px] text-amber-800/70 truncate">TQQQ 장기 코어·파킹 + SOXL 단기 16/28분할 그리드 &amp; 5일선 리버스 백테스트</p>
         </div>
       </div>
       <div class="flex items-center gap-2 text-xs shrink-0">
@@ -137,7 +137,7 @@ def main():
         </a>
         <div class="hidden sm:flex items-center gap-2 bg-amber-50 border-2 border-amber-200 px-3 py-1.5 rounded-2xl text-amber-900 font-semibold">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          <span>자산: <strong>SOXL 1D</strong></span>
+          <span>자산: <strong>SOXL + TQQQ</strong></span>
         </div>
       </div>
     </div>
@@ -165,16 +165,16 @@ def main():
         <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 sm:gap-3">
           <div class="flex items-center justify-between sm:justify-start gap-1.5 sm:gap-2 bg-[#fffdfb] border-2 border-pink-100 rounded-2xl px-3 py-2 sm:py-1.5 w-full sm:w-auto">
             <span class="text-[11px] sm:text-xs text-[#6b5344] font-bold shrink-0">기간:</span>
-            <input type="date" id="inStartDate" value="2026-01-02" class="bg-transparent text-[11px] sm:text-xs text-[#4a3728] font-mono font-bold focus:outline-none min-w-0">
+            <input type="date" id="inStartDate" value="2026-01-02" onchange="applyFilters()" class="bg-transparent text-[11px] sm:text-xs text-[#4a3728] font-mono font-bold focus:outline-none min-w-0">
             <span class="text-pink-400 text-xs font-bold">~</span>
-            <input type="date" id="inEndDate" value="2026-11-02" class="bg-transparent text-[11px] sm:text-xs text-[#4a3728] font-mono font-bold focus:outline-none min-w-0">
+            <input type="date" id="inEndDate" value="2026-12-14" onchange="applyFilters()" class="bg-transparent text-[11px] sm:text-xs text-[#4a3728] font-mono font-bold focus:outline-none min-w-0">
           </div>
 
           <div class="flex items-center gap-2 w-full sm:w-auto">
             <div class="flex items-center gap-2 bg-[#fffdfb] border-2 border-pink-100 rounded-2xl px-3 py-2 sm:py-1.5 flex-1 sm:flex-initial">
               <span class="text-[11px] sm:text-xs text-[#6b5344] font-bold shrink-0">원금:</span>
               <span class="text-xs text-pink-400 font-bold">$</span>
-              <input type="number" inputmode="numeric" id="inCapital" value="10000" step="1000" class="w-full sm:w-20 bg-transparent text-xs text-[#4a3728] font-mono font-bold focus:outline-none">
+              <input type="number" inputmode="numeric" id="inCapital" value="10000" step="1000" onchange="applyFilters()" class="w-full sm:w-20 bg-transparent text-xs text-[#4a3728] font-mono font-bold focus:outline-none">
             </div>
 
             <div class="flex items-center gap-1.5 bg-[#fffdfb] border-2 border-pink-100 rounded-2xl px-3 py-2 sm:py-1.5 shrink-0" title="매수·매도 편도 거래 수수료 (%)">
@@ -201,15 +201,18 @@ def main():
       </div>
 
       <div class="glass-panel rounded-2xl p-4 bg-emerald-50/70">
-        <p class="text-[11px] text-emerald-800 font-bold">전략 수익률</p>
+        <div class="flex items-center justify-between gap-1">
+          <p class="text-[11px] text-emerald-800 font-bold">전략 수익률</p>
+          <span id="kpiCagr" class="text-[10px] font-mono font-bold text-emerald-700 bg-emerald-100/80 px-1.5 py-0.5 rounded-full">CAGR 0.0%</span>
+        </div>
         <h3 id="kpiTotalReturn" class="text-lg sm:text-xl font-extrabold font-mono text-emerald-700 mt-1">+0.0%</h3>
-        <p id="kpiSoxlBnh" class="text-[11px] font-mono mt-1 text-amber-800/70">SOXL B&H: +0.0%</p>
+        <p id="kpiSoxlBnh" class="text-[10px] sm:text-[11px] font-mono mt-1 text-amber-800/75 truncate">SOXL +0% · TQQQ +0%</p>
       </div>
 
       <div class="glass-panel rounded-2xl p-4 bg-rose-50/70">
         <p class="text-[11px] text-rose-700 font-bold">최대 낙폭 (MDD)</p>
         <h3 id="kpiMDD" class="text-lg sm:text-xl font-extrabold font-mono text-rose-600 mt-1">-0.0%</h3>
-        <p id="kpiSoxlMdd" class="text-[11px] font-mono mt-1 text-amber-800/70">SOXL B&H: -0.0%</p>
+        <p id="kpiSoxlMdd" class="text-[10px] sm:text-[11px] font-mono mt-1 text-amber-800/75 truncate">SOXL -0% · TQQQ -0%</p>
       </div>
 
       <div class="glass-panel rounded-2xl p-4 bg-sky-50/70">
@@ -239,12 +242,14 @@ def main():
           <div>
             <h2 class="text-xs sm:text-sm font-bold text-[#4a3728] flex items-center gap-2">
               <span>📈 자산 성장 곡선 (Equity Curve)</span>
-              <span class="hidden sm:inline text-[10px] text-amber-800/70 font-normal">전략 vs SOXL 단순보유</span>
+              <span class="hidden sm:inline text-[10px] text-amber-800/70 font-normal">전략 vs TQQQ vs SOXL</span>
             </h2>
           </div>
-          <div class="flex items-center gap-3 text-[11px] sm:text-xs font-mono font-semibold text-[#4a3728]">
-            <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 bg-pink-500 rounded"></span> JW 퀀트</span>
-            <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 bg-amber-400 rounded"></span> SOXL B&H</span>
+          <div class="flex flex-wrap items-center gap-2.5 text-[11px] font-mono font-semibold text-[#4a3728]">
+            <span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-pink-500 rounded"></span> JW 퀀트</span>
+            <span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-sky-500 rounded"></span> TQQQ</span>
+            <span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-amber-400 rounded"></span> SOXL</span>
+            <button id="btnScaleToggle" type="button" onclick="toggleEquityScale()" class="px-2 py-0.5 rounded-lg bg-pink-50 hover:bg-pink-100 text-pink-700 border border-pink-200 text-[10px] font-bold cursor-pointer">선형 스케일</button>
           </div>
         </div>
         <div class="h-56 sm:h-72 w-full">
@@ -295,10 +300,21 @@ def main():
           </button>
         </div>
 
-        <!-- Export CSV Button -->
-        <button onclick="exportCurrentTableCsv()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-bold self-end sm:self-auto shadow-sm cursor-pointer">
-          <span>📥</span> <span>Excel CSV 다운로드</span>
-        </button>
+        <!-- Filter & Export CSV -->
+        <div class="flex flex-wrap items-center gap-2 self-end sm:self-auto">
+          <select id="inTableAssetFilter" onchange="renderTables()" class="px-2.5 py-1.5 rounded-xl bg-[#fffdfb] border border-pink-200 text-xs font-bold text-[#4a3728] focus:outline-none">
+            <option value="ALL">전체 포지션</option>
+            <option value="GRID">GRID만</option>
+            <option value="TQQQ">TQQQ만</option>
+            <option value="SOXL코어">SOXL코어만</option>
+          </select>
+          <button id="btnSortToggle" type="button" onclick="toggleSortOrder()" class="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold shadow-sm cursor-pointer">
+            🔽 최신순
+          </button>
+          <button onclick="exportCurrentTableCsv()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-bold shadow-sm cursor-pointer">
+            <span>📥</span> <span>CSV</span>
+          </button>
+        </div>
       </div>
 
       <!-- Tab Content 1: Sell Realized PnL Table -->
@@ -380,7 +396,7 @@ def main():
               <th class="py-2.5 px-3 text-right">월말 보유량</th>
             </tr>
           </thead>
-          <tbody id="tbodyMonthly" class="divide-y divide-slate-800/60 text-slate-300">
+          <tbody id="tbodyMonthly" class="divide-y divide-pink-100/80 text-[#4a3728]">
           </tbody>
         </table>
       </div>
@@ -398,7 +414,11 @@ def main():
     // State
     let currentTrades = [];
     let currentDaily = [];
-    let currentMonthly = [];
+    let currentSubBars = [];
+    let currentCapital = 10000.0;
+    let currentActiveTab = 1;
+    let equityLogScale = false;
+    let sortNewestFirst = true;
     let chartEquityInstance = null;
     let chartAllocInstance = null;
 
@@ -421,12 +441,29 @@ def main():
     }}
 
     function switchTab(idx) {{
+      currentActiveTab = idx;
       for (let i = 1; i <= 4; i++) {{
-        document.getElementById(`tabBtn${{i}}`).classList.remove("active", "text-indigo-400");
+        document.getElementById(`tabBtn${{i}}`).classList.remove("active");
+        document.getElementById(`tabBtn${{i}}`).classList.add("text-[#6b5344]");
         document.getElementById(`tabContent${{i}}`).classList.add("hidden");
       }}
       document.getElementById(`tabBtn${{idx}}`).classList.add("active");
+      document.getElementById(`tabBtn${{idx}}`).classList.remove("text-[#6b5344]");
       document.getElementById(`tabContent${{idx}}`).classList.remove("hidden");
+    }}
+
+    function toggleEquityScale() {{
+      equityLogScale = !equityLogScale;
+      const btn = document.getElementById("btnScaleToggle");
+      if (btn) btn.textContent = equityLogScale ? "로그 스케일" : "선형 스케일";
+      if (currentSubBars.length > 0) renderCharts(currentSubBars, currentCapital);
+    }}
+
+    function toggleSortOrder() {{
+      sortNewestFirst = !sortNewestFirst;
+      const btn = document.getElementById("btnSortToggle");
+      if (btn) btn.textContent = sortNewestFirst ? "🔽 최신순" : "🔼 과거순";
+      renderTables();
     }}
 
     // -------------------------------------------------------------
@@ -1065,24 +1102,34 @@ def main():
       const result = runQuantumEngine(subBars, capital, feeRate);
       currentTrades = result.trades;
       currentDaily = result.daily;
+      currentSubBars = subBars;
+      currentCapital = capital;
       renderNextDayOrders(result.nextDayState);
 
       // Update KPI
       const finalEq = currentDaily[currentDaily.length - 1].equity;
       const totalProfit = finalEq - capital;
       const totalRet = (totalProfit / capital) * 100.0;
+      const yrs = Math.max(1 / 252, (new Date(subBars[subBars.length - 1][0]) - new Date(subBars[0][0])) / (365.25 * 86400000));
+      const cagr = (Math.pow(Math.max(0.01, finalEq / capital), 1.0 / yrs) - 1.0) * 100.0;
 
       const soxlStart = subBars[0][1];
       const soxlEnd = subBars[subBars.length - 1][1];
       const soxlBnh = ((soxlEnd - soxlStart) / soxlStart) * 100.0;
+      const tqqqStart = subBars[0][6];
+      const tqqqEnd = subBars[subBars.length - 1][6];
+      const tqqqBnh = ((tqqqEnd - tqqqStart) / tqqqStart) * 100.0;
 
-      // SOXL MDD
-      let soxlPeak = 0.0;
-      let soxlMdd = 0.0;
+      // SOXL & TQQQ MDD
+      let soxlPeak = 0.0, soxlMdd = 0.0;
+      let tqqqPeak = 0.0, tqqqMdd = 0.0;
       for (let b of subBars) {{
         if (b[1] > soxlPeak) soxlPeak = b[1];
         const dd = ((b[1] - soxlPeak) / soxlPeak) * 100.0;
         if (dd < soxlMdd) soxlMdd = dd;
+        if (b[6] > tqqqPeak) tqqqPeak = b[6];
+        const tdd = ((b[6] - tqqqPeak) / tqqqPeak) * 100.0;
+        if (tdd < tqqqMdd) tqqqMdd = tdd;
       }}
 
       // Sells & Win Rate
@@ -1101,11 +1148,12 @@ def main():
       document.getElementById("kpiNetProfit").textContent = `순익 ${{totalProfit >= 0 ? '+' : ''}}$${{Math.round(totalProfit).toLocaleString()}}${{feePct > 0 ? ` (수수료 -$${{Math.round(result.totalFees || 0).toLocaleString()}})` : ""}}`;
       
       document.getElementById("kpiTotalReturn").textContent = `${{totalRet >= 0 ? '+' : ''}}${{totalRet.toFixed(2)}}%`;
-      document.getElementById("kpiTotalReturn").className = `text-lg sm:text-xl font-bold font-mono mt-1 ${{totalRet >= 0 ? 'text-emerald-400' : 'text-rose-400'}}`;
-      document.getElementById("kpiSoxlBnh").textContent = `SOXL B&H: ${{soxlBnh >= 0 ? '+' : ''}}${{soxlBnh.toFixed(1)}}%`;
+      document.getElementById("kpiTotalReturn").className = `text-lg sm:text-xl font-bold font-mono mt-1 ${{totalRet >= 0 ? 'text-emerald-700' : 'text-rose-600'}}`;
+      document.getElementById("kpiCagr").textContent = `CAGR ${{cagr >= 0 ? '+' : ''}}${{cagr.toFixed(1)}}%`;
+      document.getElementById("kpiSoxlBnh").textContent = `SOXL ${{soxlBnh >= 0 ? '+' : ''}}${{soxlBnh.toFixed(1)}}% · TQQQ ${{tqqqBnh >= 0 ? '+' : ''}}${{tqqqBnh.toFixed(1)}}%`;
 
       document.getElementById("kpiMDD").textContent = `${{result.maxDD.toFixed(1)}}%`;
-      document.getElementById("kpiSoxlMdd").textContent = `SOXL B&H: ${{soxlMdd.toFixed(1)}}%`;
+      document.getElementById("kpiSoxlMdd").textContent = `SOXL ${{soxlMdd.toFixed(1)}}% · TQQQ ${{tqqqMdd.toFixed(1)}}%`;
 
       document.getElementById("kpiRealizedPnL").textContent = `${{totRealized >= 0 ? '+' : ''}}$${{Math.round(totRealized).toLocaleString()}}`;
       document.getElementById("kpiSellTradesCount").textContent = `매도 ${{sellTrades.length}}건 (익절 ${{wins.length}} / 손절 ${{losses.length}})`;
@@ -1133,6 +1181,8 @@ def main():
       
       const soxl0 = subBars[0][1];
       const bnhEquity = subBars.map(b => (b[1] / soxl0) * capital);
+      const tqqq0 = subBars[0][6];
+      const tqqqEquity = subBars.map(b => (b[6] / tqqq0) * capital);
 
       // 1. Equity Curve
       const ctxEq = document.getElementById("chartEquity").getContext("2d");
@@ -1144,7 +1194,7 @@ def main():
           labels: labels,
           datasets: [
             {{
-              label: "JW 퀀트 전략 자산 ($)",
+              label: "JW 퀀트 전략 ($)",
               data: stratEquity,
               borderColor: "#ec4899",
               backgroundColor: "rgba(236, 72, 153, 0.1)",
@@ -1154,7 +1204,16 @@ def main():
               tension: 0.1
             }},
             {{
-              label: "SOXL 단순보유 자산 ($)",
+              label: "TQQQ 단순보유 ($)",
+              data: tqqqEquity,
+              borderColor: "#0ea5e9",
+              borderWidth: 1.5,
+              borderDash: [5, 3],
+              pointRadius: 0,
+              tension: 0.1
+            }},
+            {{
+              label: "SOXL 단순보유 ($)",
               data: bnhEquity,
               borderColor: "#f59e0b",
               borderWidth: 1.5,
@@ -1183,7 +1242,7 @@ def main():
           }},
           scales: {{
             x: {{ grid: {{ display: false }}, ticks: {{ maxTicksLimit: 8, color: "#92400e", font: {{ size: 10 }} }} }},
-            y: {{ grid: {{ color: "rgba(244, 114, 182, 0.12)" }}, ticks: {{ color: "#92400e", font: {{ size: 10 }}, callback: (v) => `$${{v.toLocaleString()}}` }} }}
+            y: {{ type: equityLogScale ? "logarithmic" : "linear", grid: {{ color: "rgba(244, 114, 182, 0.12)" }}, ticks: {{ color: "#92400e", font: {{ size: 10 }}, callback: (v) => `$${{Number(v).toLocaleString()}}` }} }}
           }}
         }}
       }});
@@ -1232,20 +1291,36 @@ def main():
     // -------------------------------------------------------------
     // Tables Rendering
     // -------------------------------------------------------------
+    function posBadgeHtml(type, reason = "") {{
+      if (reason && reason.includes("과열")) {{
+        return `<span class="px-2 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-800 border border-amber-200 font-bold">🔥 과열익절</span>`;
+      }}
+      if (type === "TQQQ") {{
+        return `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-200">TQQQ</span>`;
+      }}
+      if (type === "SOXL코어") {{
+        return `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">SOXL코어</span>`;
+      }}
+      return `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-pink-100 text-pink-800 border border-pink-200">${{type}}</span>`;
+    }}
+
     function renderTables() {{
+      const assetFilter = document.getElementById("inTableAssetFilter")?.value || "ALL";
+      const matchAsset = (t) => assetFilter === "ALL" || t.type === assetFilter;
+
       // 1. Sell Trades Table
-      const sellTrades = currentTrades.filter(t => t.side === "SELL");
+      let sellTrades = currentTrades.filter(t => t.side === "SELL" && matchAsset(t));
+      if (sortNewestFirst) sellTrades = [...sellTrades].reverse();
+      document.getElementById("countSellTrades").textContent = sellTrades.length;
       const tbodySell = document.getElementById("tbodySellTrades");
       tbodySell.innerHTML = sellTrades.map((t, idx) => {{
         const isWin = t.pnl >= 0;
-        const typeBadge = t.reason.includes("과열")
-          ? `<span class="px-2 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-800 border border-amber-200 font-bold">🔥 과열익절</span>`
-          : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${{t.type === 'ANCHOR' ? 'bg-sky-100 text-sky-800' : 'bg-pink-100 text-pink-800'}}">${{t.type}}</span>`;
+        const rowNo = sortNewestFirst ? sellTrades.length - idx : idx + 1;
         return `
           <tr class="hover:bg-pink-50/50 transition">
-            <td class="py-2 px-3 text-amber-800/60">${{idx + 1}}</td>
-            <td class="py-2 px-3 text-[#4a3728]">${{t.date}}</td>
-            <td class="py-2 px-3">${{typeBadge}}</td>
+            <td class="py-2 px-3 text-amber-800/60">${{rowNo}}</td>
+            <td class="py-2 px-3 text-[#4a3728] whitespace-nowrap">${{t.date}}</td>
+            <td class="py-2 px-3 whitespace-nowrap">${{posBadgeHtml(t.type, t.reason)}}</td>
             <td class="py-2 px-3 text-right font-medium">${{t.qty}}주</td>
             <td class="py-2 px-3 text-right text-[#6b5344]">$${{t.costBasis.toFixed(2)}}</td>
             <td class="py-2 px-3 text-right text-[#4a3728]">$${{t.price.toFixed(2)}}</td>
@@ -1258,14 +1333,18 @@ def main():
       }}).join("");
 
       // 2. All Trades Table
+      let allTrades = currentTrades.filter(matchAsset);
+      if (sortNewestFirst) allTrades = [...allTrades].reverse();
+      document.getElementById("countAllTrades").textContent = allTrades.length;
       const tbodyAll = document.getElementById("tbodyAllTrades");
-      tbodyAll.innerHTML = currentTrades.map((t, idx) => {{
+      tbodyAll.innerHTML = allTrades.map((t, idx) => {{
         const isBuy = t.side === "BUY";
+        const rowNo = sortNewestFirst ? allTrades.length - idx : idx + 1;
         return `
           <tr class="hover:bg-pink-50/50 transition">
-            <td class="py-2 px-3 text-amber-800/60">${{idx + 1}}</td>
-            <td class="py-2 px-3 text-[#4a3728]">${{t.date}}</td>
-            <td class="py-2 px-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${{t.type === 'ANCHOR' ? 'bg-sky-100 text-sky-800' : 'bg-pink-100 text-pink-800'}}">${{t.type}}</span></td>
+            <td class="py-2 px-3 text-amber-800/60">${{rowNo}}</td>
+            <td class="py-2 px-3 text-[#4a3728] whitespace-nowrap">${{t.date}}</td>
+            <td class="py-2 px-3 whitespace-nowrap">${{posBadgeHtml(t.type)}}</td>
             <td class="py-2 px-3"><span class="font-bold ${{isBuy ? 'text-sky-700' : 'text-pink-600'}}">${{isBuy ? '매수' : '매도'}}</span></td>
             <td class="py-2 px-3 text-right font-medium">${{t.qty}}주</td>
             <td class="py-2 px-3 text-right text-[#4a3728]">$${{t.price.toFixed(2)}}</td>
@@ -1276,12 +1355,13 @@ def main():
       }}).join("");
 
       // 3. Daily Ledger Table
+      const dailyList = sortNewestFirst ? [...currentDaily].reverse() : currentDaily;
       const tbodyDaily = document.getElementById("tbodyDaily");
-      tbodyDaily.innerHTML = currentDaily.map(d => {{
+      tbodyDaily.innerHTML = dailyList.map(d => {{
         const retSign = d.retVsAvg >= 0 ? '+' : '';
         return `
           <tr class="hover:bg-pink-50/50 transition">
-            <td class="py-2 px-3 text-[#4a3728]">${{d.date}}</td>
+            <td class="py-2 px-3 text-[#4a3728] whitespace-nowrap">${{d.date}}</td>
             <td class="py-2 px-3 text-right text-[#4a3728] font-medium">$${{d.close.toFixed(2)}}</td>
             <td class="py-2 px-3 text-right text-sky-700">${{d.anchorQty}}주</td>
             <td class="py-2 px-3 text-right text-pink-600">${{d.gridQty}}주</td>
@@ -1310,8 +1390,10 @@ def main():
       const capital = parseFloat(document.getElementById("inCapital").value) || 10000.0;
       const tbodyMonthly = document.getElementById("tbodyMonthly");
       let html = "";
+      const keys = Object.keys(months).sort();
+      if (sortNewestFirst) keys.reverse();
 
-      for (let m of Object.keys(months).sort()) {{
+      for (let m of keys) {{
         const arr = months[m];
         const first = arr[0];
         const last = arr[arr.length - 1];
@@ -1339,16 +1421,35 @@ def main():
     }}
 
     function exportCurrentTableCsv() {{
-      const sellTrades = currentTrades.filter(t => t.side === "SELL");
-      let csv = "번호,체결일자,포지션,수량,매수평단,매도단가,실현손익,체결수익률,누적실현순익,매매사유\\n";
-      sellTrades.forEach((t, idx) => {{
-        csv += `${{idx + 1}},${{t.date}},${{t.type}},${{t.qty}},${{t.costBasis.toFixed(2)}},${{t.price.toFixed(2)}},${{t.pnl.toFixed(2)}},${{t.retPct.toFixed(2)}}%,${{t.cumPnL.toFixed(2)}},"${{t.reason}}"\\n`;
-      }});
-      const blob = new Blob([csv], {{ type: "text/csv;charset=utf-8;" }});
+      const sDate = document.getElementById("inStartDate").value;
+      const eDate = document.getElementById("inEndDate").value;
+      let csv = "";
+      let fname = `JW_Quant_${{sDate}}_${{eDate}}.csv`;
+      if (currentActiveTab === 1) {{
+        const rows = currentTrades.filter(t => t.side === "SELL");
+        csv = "번호,체결일자,포지션,수량,매수평단,매도단가,실현손익,체결수익률,누적실현순익,매매사유\\n";
+        rows.forEach((t, idx) => {{
+          csv += `${{idx + 1}},${{t.date}},${{t.type}},${{t.qty}},${{t.costBasis.toFixed(2)}},${{t.price.toFixed(2)}},${{t.pnl.toFixed(2)}},${{t.retPct.toFixed(2)}}%,${{t.cumPnL.toFixed(2)}},"${{t.reason}}"\\n`;
+        }});
+        fname = `JW_Quant_Sells_${{sDate}}_${{eDate}}.csv`;
+      }} else if (currentActiveTab === 2) {{
+        csv = "번호,체결일자,포지션,구분,수량,체결단가,거래금액,체결사유\\n";
+        currentTrades.forEach((t, idx) => {{
+          csv += `${{idx + 1}},${{t.date}},${{t.type}},${{t.side}},${{t.qty}},${{t.price.toFixed(2)}},${{(t.qty * t.price).toFixed(2)}},"${{t.reason}}"\\n`;
+        }});
+        fname = `JW_Quant_AllTrades_${{sDate}}_${{eDate}}.csv`;
+      }} else {{
+        csv = "일자,SOXL종가,TQQQ종가,TQQQ수량,그리드수량,SOXL총수량,통합평단,현금잔고,총평가액,MDD\\n";
+        currentDaily.forEach(d => {{
+          csv += `${{d.date}},${{d.close.toFixed(2)}},${{(d.tqqqClose || 0).toFixed(2)}},${{d.anchorQty}},${{d.gridQty}},${{d.totHolding}},${{d.totAvg.toFixed(2)}},${{d.cash.toFixed(2)}},${{d.equity.toFixed(2)}},${{d.dd.toFixed(2)}}%\\n`;
+        }});
+        fname = `JW_Quant_Daily_${{sDate}}_${{eDate}}.csv`;
+      }}
+      const blob = new Blob(["\\uFEFF" + csv], {{ type: "text/csv;charset=utf-8;" }});
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `JW_Quant_Trades_${{document.getElementById("inStartDate").value}}_${{document.getElementById("inEndDate").value}}.csv`;
+      a.download = fname;
       a.click();
     }}
   </script>
