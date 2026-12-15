@@ -956,6 +956,7 @@ def main():
       meta.textContent = `${{st.lastDate}} · SOXL $${{st.close.toFixed(2)}} (5일선 $${{st.nextSma5.toFixed(2)}}) · TQQQ $${{st.tqqqClose.toFixed(2)}} · 현금 $${{Math.round(st.cash).toLocaleString()}}`;
 
       const cards = [];
+      const statusNotes = [];
       const addCard = (tag, tagCls, title, cond, qtyTxt, note) => {{
         cards.push(`
           <div class="rounded-2xl bg-white/90 border-2 border-pink-100 p-3 space-y-1.5 shadow-sm">
@@ -987,14 +988,15 @@ def main():
           : Math.min(Math.floor((curSVal - tgtSVal) / st.close), Math.floor(curSCoreQty * 0.40));
         if (sq > 0) coreDelta = -sq;
       }}
-      if (tgtSoxlCoreRatio > 0 || curSCoreQty > 0) {{
-        const coreActionTxt = coreDelta > 0 ? `+${{coreDelta.toLocaleString()}}주 매수` : (coreDelta < 0 ? `${{Math.abs(coreDelta).toLocaleString()}}주 매도` : "유지");
+      if (coreDelta !== 0) {{
+        const coreActionTxt = coreDelta > 0 ? `+${{coreDelta.toLocaleString()}}주 매수` : `${{Math.abs(coreDelta).toLocaleString()}}주 매도`;
         const coreLocPx = coreDelta > 0 ? (st.close * 1.15).toFixed(2) : Math.max(0.01, st.close * 0.85).toFixed(2);
         const coreCond = coreDelta > 0
           ? `LOC 매수 $${{coreLocPx}} 이하 (또는 MOC)`
-          : (coreDelta < 0 ? `LOC 매도 $${{coreLocPx}} 이상 (또는 MOC)` : `목표 비중 ${{(tgtSoxlCoreRatio*100).toFixed(0)}}% 유지`);
-        const coreQtyBadge = coreDelta !== 0 ? `${{Math.abs(coreDelta).toLocaleString()}}주` : `${{curSCoreQty.toLocaleString()}}주`;
-        addCard("SOXL 코어", "bg-indigo-100 text-indigo-800 border-indigo-200", `${{soxlStronger ? "SOXL 모멘텀 코어" : "SOXL 코어 축소"}} (${{coreActionTxt}})`, coreCond, coreQtyBadge, `현재 보유 ${{curSCoreQty.toLocaleString()}}주 · 목표 비중 ${{(tgtSoxlCoreRatio*100).toFixed(0)}}%`);
+          : `LOC 매도 $${{coreLocPx}} 이상 (또는 MOC)`;
+        addCard("SOXL 코어", "bg-indigo-100 text-indigo-800 border-indigo-200", `${{soxlStronger ? "SOXL 모멘텀 코어" : "SOXL 코어 축소"}} (${{coreActionTxt}})`, coreCond, `${{Math.abs(coreDelta).toLocaleString()}}주`, `현재 보유 ${{curSCoreQty.toLocaleString()}}주 · 목표 비중 ${{(tgtSoxlCoreRatio*100).toFixed(0)}}%`);
+      }} else if (tgtSoxlCoreRatio > 0 || curSCoreQty > 0) {{
+        statusNotes.push(`<strong>SOXL 코어 유지</strong>: ${{curSCoreQty.toLocaleString()}}주 (목표 비중 ${{(tgtSoxlCoreRatio*100).toFixed(0)}}% 범위 내)`);
       }}
 
       let tgtTqqqRatio = tBull ? (st.bullTqqq - tgtSoxlCoreRatio) : (!tBear && st.anchorQty > 0 ? st.bullTqqq * 0.5 : st.bearTqqq);
@@ -1020,7 +1022,7 @@ def main():
           addCard("TQQQ 매도", "bg-rose-100 text-rose-800 border-rose-200", "TQQQ 비중 축소", `LOC 매도 $${{tSellLoc}} 이상 (또는 MOC)`, `${{sQty.toLocaleString()}}주`, `현재가 $${{st.tqqqClose.toFixed(2)}} 기준 · 목표 비중 ${{(tgtTqqqRatio*100).toFixed(0)}}%`);
         }}
       }} else {{
-        addCard("TQQQ 유지", "bg-emerald-50 text-emerald-700 border-emerald-200", `TQQQ 코어 보유 중 (${{tBull ? "상승장" : (tBear ? "하락장" : "중립")}})`, `현재 비중 ${{(curTqqqVal/st.totalEquity*100).toFixed(1)}}%`, `${{st.anchorQty.toLocaleString()}}주`, `목표 비중 ${{(tgtTqqqRatio*100).toFixed(0)}}% 범위 내`);
+        statusNotes.push(`<strong>TQQQ 유지 (${{tBull ? "상승장" : (tBear ? "하락장" : "중립")}})</strong>: ${{st.anchorQty.toLocaleString()}}주 · 현재 ${{(curTqqqVal/st.totalEquity*100).toFixed(1)}}% (목표 ${{(tgtTqqqRatio*100).toFixed(0)}}% 범위 내)`);
       }}
 
       // 2. SOXL Grid / Reverse Orders + Exact Brokerage Netting Collector
@@ -1095,7 +1097,7 @@ def main():
           if (bQty > 0) soxlEvents.push({{ kind: "BUY_LE", qty: bQty, price: sma5BuyPx }});
           addCard("리버스 LOC 매수", "bg-sky-100 text-sky-800 border-sky-200", "5일선 이하 쿼터 매수", `$${{sma5BuyPx.toFixed(2)}} 이하 LOC`, `약 ${{bQty.toLocaleString()}}주`, `예산 $${{Math.round(budget).toLocaleString()}} (잔금 1/4)`);
         }} else {{
-          addCard("매수 한도 잠금", "bg-amber-100 text-amber-800 border-amber-200", "SOXL 한도 도달", `현재 투입비중 ${{(investedGrid/st.totalEquity*100).toFixed(1)}}%`, `0주 대기`, `5일선($${{st.nextSma5.toFixed(2)}}) 상회 매도 대기`);
+          statusNotes.push(`<strong>리버스 매수 잠금</strong>: SOXL 한도 도달(투입 ${{(investedGrid/st.totalEquity*100).toFixed(1)}}%) — 추가 매수 없이 5일선($${{st.nextSma5.toFixed(2)}}) 상회 매도 대기`);
         }}
       }}
 
@@ -1134,6 +1136,19 @@ def main():
               <span class="font-mono text-indigo-700">코어 ${{coreDelta > 0 ? `+${{coreDelta}}주 매수` : `${{coreDelta}}주 매도`}} 반영 완료</span>
             </div>
             <div class="flex flex-wrap gap-1.5 font-mono">${{netLines.join("")}}</div>
+          </div>
+        `);
+      }}
+
+      if (cards.length === 0) {{
+        cards.push(`<div class="col-span-full rounded-2xl bg-pink-50/40 border border-pink-100 px-4 py-4 text-center text-xs text-amber-800/80 font-semibold">다음 거래일에 걸어야 할 신규 매수·매도 주문이 없습니다.</div>`);
+      }}
+
+      if (statusNotes.length > 0) {{
+        cards.push(`
+          <div class="col-span-full rounded-2xl bg-amber-50/70 border border-amber-200/80 px-3.5 py-2.5 text-[11px] text-amber-900/90 space-y-1">
+            <div class="font-bold text-amber-950">💡 주문 생략 / 보유 유지 안내</div>
+            ${{statusNotes.map(n => `<div>• ${{n}}</div>`).join("")}}
           </div>
         `);
       }}

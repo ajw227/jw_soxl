@@ -254,6 +254,7 @@
       </div>
 
       <div id="ordersContainer" class="space-y-3"></div>
+      <div id="ordersNotes" class="hidden rounded-2xl bg-amber-50/70 border border-amber-200/80 px-4 py-3 text-xs text-amber-900/90 space-y-1"></div>
     </section>
 
   </main>
@@ -590,6 +591,13 @@
             reason: tBear ? "TQQQ 하락장 방어를 위해 종가 현금화합니다 (-15% 하한 LOC)." : "목표 비중에 맞춰 일부 종가 현금화합니다 (-15% 하한 LOC).",
             copyText: `[TQQQ 매도 LOC] $${tSellLoc} 이상 / ${sTqqq}주`
           });
+        } else {
+          orders.push({
+            type: "WAIT",
+            badge: "TQQQ 유지",
+            title: `TQQQ ${tqqqQty.toLocaleString()}주 유지 (현재 ${totalEquity > 0 ? (tqqqVal / totalEquity * 100).toFixed(1) : "0.0"}% · 목표 ${(tgtTqqqRatio * 100).toFixed(0)}%${cash < tqqqPrice && tqqqQty === 0 ? " · 잔금 부족" : " 범위 내"})`,
+            reason: ""
+          });
         }
       }
 
@@ -904,20 +912,24 @@
         }
       }
 
-      // Render Orders
+      // Render Orders (only actionable orders in cards; WAIT/hold items in explanation box)
+      const actionOrders = orders.filter(o => o.type !== "WAIT");
+      const waitNotes = orders.filter(o => o.type === "WAIT");
       const container = document.getElementById("ordersContainer");
+      const notesEl = document.getElementById("ordersNotes");
       container.innerHTML = "";
 
-      orders.forEach(o => {
+      if (actionOrders.length === 0) {
+        container.innerHTML = `<div class="rounded-2xl bg-pink-50/40 border border-pink-100 px-4 py-5 text-center text-xs text-amber-800/80 font-semibold">오늘은 걸어야 할 신규 매수·매도 주문이 없습니다.</div>`;
+      }
+
+      actionOrders.forEach(o => {
         const isBuy = o.type === "BUY";
-        const isWait = o.type === "WAIT";
         const isNet = o.type === "NET";
         const borderClass = isBuy
           ? "border-sky-200 bg-sky-50/60"
           : isNet
           ? "border-indigo-200 bg-indigo-50/60"
-          : isWait
-          ? "border-amber-200 bg-amber-50/50"
           : "border-pink-200 bg-pink-50/55";
 
         const card = document.createElement("div");
@@ -935,13 +947,21 @@
             </div>
             <div class="text-right lg:min-w-[68px]">
               <span class="text-[10px] text-amber-800/60 font-bold block">수량</span>
-              <span class="text-xs sm:text-sm font-mono font-extrabold ${isBuy ? "text-sky-700" : isWait ? "text-amber-700" : "text-pink-600"}">${o.qtyStr}</span>
+              <span class="text-xs sm:text-sm font-mono font-extrabold ${isBuy ? "text-sky-700" : "text-pink-600"}">${o.qtyStr}</span>
             </div>
           </div>
         `;
 
         container.appendChild(card);
       });
+
+      if (waitNotes.length > 0) {
+        notesEl.classList.remove("hidden");
+        notesEl.innerHTML = `<div class="font-bold text-amber-950 mb-1">💡 주문 생략 / 상태 안내</div>` + waitNotes.map(n => `<div>• <strong>${n.badge}</strong>: ${n.title}${n.reason ? ` — <span class="text-amber-800/75">${n.reason}</span>` : ""}</div>`).join("");
+      } else {
+        notesEl.classList.add("hidden");
+        notesEl.innerHTML = "";
+      }
     }
 
     let trendChartInstance = null;
