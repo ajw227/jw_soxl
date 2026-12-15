@@ -373,7 +373,7 @@
       saveAccounts();
       renderModeToggle();
       calculateOrders(false);
-      showToast(mode === "bear" ? "하락장 모드(28분할 · 목표 +18% · 비중 65%) 적용" : "보통 모드(16분할 · 목표 +22% · 비중 55%) 적용");
+      showToast(mode === "bear" ? "하락장 모드(28분할 · 목표 +20% · 비중 65%) 적용" : "보통 모드(16분할 · 목표 +24% · 비중 55%) 적용");
     }
 
     function saveAccounts() {
@@ -603,7 +603,7 @@
       const isBear = activeAcc && activeAcc.mode === "bear";
       const gridSplit = isBear ? 28 : 16;
       const gridShare = isBear ? 0.65 : 0.55;
-      const gridTarget = isBear ? 18.0 : 22.0;
+      const gridTarget = isBear ? 20.0 : 24.0;
       const minStarRate = isBear ? -20.0 : -20.0;
       const unitBudget = (capital * gridShare) / gridSplit;
 

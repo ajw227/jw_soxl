@@ -446,8 +446,8 @@ def main():
       const parkCap = 0.92;
       const bullSplit = 16;
       const bearSplit = 28;
-      const bullTarget = 22.0;
-      const bearTarget = 18.0;
+      const bullTarget = 24.0;
+      const bearTarget = 20.0;
 
       let gridSeed = initialCapital * bullGridCap;
       let reverseMode = false;
