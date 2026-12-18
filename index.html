@@ -482,13 +482,18 @@
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ qty, avgPrice, close, sma200, sma50, cash: cashUsd, cashKrw, usdKrw, tqqqQty, tqqqPrice }));
       } catch (e) {}
 
-      // Market Regime Badge (Auto-detected like backtest: Bear when close < 200SMA * 0.95)
-      const isBear = close < sma200 * 0.95;
+      // Market Regime Badge (2-day consecutive confirmation matching backtest)
+      const rawBear = close < sma200 * 0.95;
+      const rawBull = close >= sma200 && close >= sma50;
+      const isBear = window._soxlPrevBear !== undefined ? (rawBear && window._soxlPrevBear) : rawBear;
       const sma200Diff = sma200 > 0 ? ((close - sma200) / sma200) * 100 : 0;
       const regimeBadge = document.getElementById("regimeIndicatorBadge");
       if (isBear) {
         regimeBadge.className = "text-[11px] font-bold px-3 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200";
-        regimeBadge.textContent = `📉 하락장 자동전환 (${sma200Diff.toFixed(1)}% · 28분할·+20%)`;
+        regimeBadge.textContent = `📉 하락장 확정 (${sma200Diff.toFixed(1)}% · 28분할·+20%)`;
+      } else if (rawBear) {
+        regimeBadge.className = "text-[11px] font-bold px-3 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200";
+        regimeBadge.textContent = `⚠️ 하락 경계 1일차 (${sma200Diff.toFixed(1)}% · 16분할 유지)`;
       } else {
         regimeBadge.className = "text-[11px] font-bold px-3 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200";
         regimeBadge.textContent = `📈 일반/상승장 (${sma200Diff >= 0 ? "+" : ""}${sma200Diff.toFixed(1)}% · 16분할·+24%)`;
@@ -526,6 +531,16 @@
       const orders = [];
       let cashAfterBuyVal = effectiveCash;
       let cashAfterSellVal = effectiveCash;
+
+      const levRatio = totalEquity > 0 ? ((stockVal + tqqqVal) / totalEquity) * 100 : 0;
+      if (levRatio > 80.0) {
+        orders.push({
+          type: "WAIT",
+          badge: "3배 레버리지 비중 주의",
+          title: `SOXL+TQQQ 합산 비중 ${levRatio.toFixed(1)}% (80% 초과 — 급락 시 변동성 유의)`,
+          reason: ""
+        });
+      }
 
       // Dual V4: TQQQ Core / Parking status card when TQQQ market data or qty exists
       if (tqqqPrice > 0 && (tqqqQty > 0 || window._tqqqSma200)) {
@@ -735,7 +750,9 @@
               priceStr: `$${priceStar.toFixed(2)} 이상`,
               qtyStr: `${plannedStarQty.toLocaleString()} 주`,
               amountStr: `+$${recCash1.toLocaleString()}`,
-              reason: "보유량의 25%를 LOC로 매도하여 현금을 확충합니다.",
+              reason: starRate < 0
+                ? "후반부 음수 별률 매도는 하락장(2022년 등)에서 현금을 회수해 낙폭을 막는 필수 안전장치입니다."
+                : "보유량의 25%를 LOC로 매도하여 현금을 확충합니다.",
               copyText: `[SOXL 매도 LOC] $${priceStar.toFixed(2)} / ${plannedStarQty}주`
             });
           }
@@ -1096,6 +1113,11 @@
               if (d.tqqqSma200) window._tqqqSma200 = Number(d.tqqqSma200);
               if (d.history && Array.isArray(d.history.closes) && d.history.closes.length >= 5) {
                 window._soxlSma5 = d.history.closes.slice(-5).reduce((a, b) => a + Number(b), 0) / 5.0;
+                if (Array.isArray(d.history.sma200) && d.history.closes.length >= 2 && d.history.sma200.length >= 2) {
+                  const pC = Number(d.history.closes[d.history.closes.length - 2]);
+                  const p200 = Number(d.history.sma200[d.history.sma200.length - 2]);
+                  window._soxlPrevBear = pC < p200 * 0.95;
+                }
               }
               document.getElementById("inSMA200").value = d.sma200.toFixed(2);
               document.getElementById("inSMA50").value = d.sma50.toFixed(2);

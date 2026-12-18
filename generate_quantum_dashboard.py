@@ -829,6 +829,7 @@ def main():
         const targetVal = eqForTqqq * postTqqqRatio;
         const currentVal = anchorQty * tc;
 
+        const effTargetVal = (tBear && tDisp < 0.75) ? Math.max(targetVal, eqForTqqq * 0.15) : targetVal;
         if (!soldTqqqToday && targetVal > currentVal * 1.10) {{
           const diff = Math.min(targetVal - currentVal, eqForTqqq * 0.10);
           const bQty = Math.floor(diff / tc);
@@ -845,10 +846,10 @@ def main():
               reason: "TQQQ 코어/파킹 매수"
             }});
           }}
-        }} else if (targetVal < currentVal * 0.90 && anchorQty > 0 && !(tBear && tDisp < 0.75)) {{
-          let sQty = postTqqqRatio === 0.0
+        }} else if (effTargetVal < currentVal * 0.90 && anchorQty > 0) {{
+          let sQty = effTargetVal === 0.0
             ? Math.min(Math.floor(anchorQty * 0.40) + 1, anchorQty)
-            : Math.min(Math.floor((currentVal - targetVal) / tc), Math.floor(anchorQty * 0.40));
+            : Math.min(Math.floor((currentVal - effTargetVal) / tc), Math.floor(anchorQty * 0.40));
           if (sQty > 0) {{
             const proceeds = sQty * tc;
             const txFee = proceeds * fee;
@@ -1007,16 +1008,17 @@ def main():
       if (st.tqqqDisp200 >= 1.60 && st.anchorQty > 0) tgtTqqqRatio *= 0.75;
       const targetVal = st.totalEquity * tgtTqqqRatio;
       const curTqqqVal = st.anchorQty * st.tqqqClose;
+      const effTargetVal = (tBear && st.tqqqDisp200 < 0.75) ? Math.max(targetVal, st.totalEquity * 0.15) : targetVal;
       if (targetVal > curTqqqVal * 1.10) {{
         const bQty = Math.floor(Math.min(targetVal - curTqqqVal, st.totalEquity * 0.10) / st.tqqqClose);
         if (bQty > 0 && st.cash >= bQty * st.tqqqClose) {{
           const tBuyLoc = (st.tqqqClose * 1.15).toFixed(2);
           addCard("TQQQ 매수", "bg-sky-100 text-sky-800 border-sky-200", "TQQQ 코어/파킹 보충", `LOC 매수 $${{tBuyLoc}} 이하 (또는 MOC)`, `${{bQty.toLocaleString()}}주`, `현재가 $${{st.tqqqClose.toFixed(2)}} 기준 · 목표 비중 ${{(tgtTqqqRatio*100).toFixed(0)}}%`);
         }}
-      }} else if (targetVal < curTqqqVal * 0.90 && st.anchorQty > 0 && !(tBear && st.tqqqDisp200 < 0.75)) {{
-        const sQty = tgtTqqqRatio === 0.0
+      }} else if (effTargetVal < curTqqqVal * 0.90 && st.anchorQty > 0) {{
+        const sQty = effTargetVal === 0.0
           ? Math.min(Math.floor(st.anchorQty * 0.40) + 1, st.anchorQty)
-          : Math.min(Math.floor((curTqqqVal - targetVal) / st.tqqqClose), Math.floor(st.anchorQty * 0.40));
+          : Math.min(Math.floor((curTqqqVal - effTargetVal) / st.tqqqClose), Math.floor(st.anchorQty * 0.40));
         if (sQty > 0) {{
           const tSellLoc = Math.max(0.01, st.tqqqClose * 0.85).toFixed(2);
           addCard("TQQQ 매도", "bg-rose-100 text-rose-800 border-rose-200", "TQQQ 비중 축소", `LOC 매도 $${{tSellLoc}} 이상 (또는 MOC)`, `${{sQty.toLocaleString()}}주`, `현재가 $${{st.tqqqClose.toFixed(2)}} 기준 · 목표 비중 ${{(tgtTqqqRatio*100).toFixed(0)}}%`);
