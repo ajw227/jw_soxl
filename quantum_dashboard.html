@@ -1397,11 +1397,20 @@
       }).join("");
 
       // 3. Daily Ledger Table
+      const cashDeltaMap = new Map();
+      for (let idx = 0; idx < currentDaily.length; idx++) {
+        const prevCash = idx > 0 ? currentDaily[idx - 1].cash : currentCapital;
+        cashDeltaMap.set(currentDaily[idx].date, currentDaily[idx].cash - prevCash);
+      }
       const dailyList = sortNewestFirst ? [...currentDaily].reverse() : currentDaily;
       const tbodyDaily = document.getElementById("tbodyDaily");
       tbodyDaily.innerHTML = dailyList.map(d => {
         const retSign = d.retVsAvg >= 0 ? '+' : '';
         const cashPctVal = d.equity > 0 ? (d.cash / d.equity) * 100.0 : 0.0;
+        const cDelta = Math.round(cashDeltaMap.get(d.date) || 0);
+        const cDeltaHtml = cDelta === 0
+          ? `<span class="text-[10px] text-amber-800/40 block">-</span>`
+          : `<span class="text-[10px] font-bold block ${cDelta > 0 ? 'text-emerald-700' : 'text-rose-600'}">${cDelta > 0 ? '+' : '-'}$${Math.abs(cDelta).toLocaleString()}</span>`;
         const cashGuardHtml = d.isBubble
           ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 whitespace-nowrap">🛡️ ${cashPctVal.toFixed(1)}%</span>`
           : `<span class="text-[#6b5344]">${cashPctVal.toFixed(1)}%</span>`;
@@ -1414,7 +1423,7 @@
             <td class="py-2 px-3 text-right font-bold">${d.totHolding}주</td>
             <td class="py-2 px-3 text-right text-[#6b5344]">${d.totAvg > 0 ? '$' + d.totAvg.toFixed(2) : '-'}</td>
             <td class="py-2 px-3 text-right font-bold ${d.retVsAvg >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${d.totAvg > 0 ? retSign + d.retVsAvg.toFixed(1) + '%' : '-'}</td>
-            <td class="py-2 px-3 text-right text-[#6b5344]">$${Math.round(d.cash).toLocaleString()}</td>
+            <td class="py-2 px-3 text-right text-[#6b5344]">$${Math.round(d.cash).toLocaleString()}${cDeltaHtml}</td>
             <td class="py-2 px-3 text-right">${cashGuardHtml}</td>
             <td class="py-2 px-3 text-right font-bold text-[#4a3728]">$${Math.round(d.equity).toLocaleString()}</td>
             <td class="py-2 px-3 text-right text-rose-600">${d.dd.toFixed(1)}%</td>
