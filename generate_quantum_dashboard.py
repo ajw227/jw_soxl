@@ -486,7 +486,7 @@ def main():
       const momSoxlCore = 0.25;
       const bullGridCap = 0.55;
       const bearGridCap = 0.65;
-      const parkCap = 0.95;
+      const parkCap = 0.90;
       const bullSplit = 16;
       const bearSplit = 28;
       const bullTarget = 24.0;
@@ -603,7 +603,8 @@ def main():
 
         let soldTqqqToday = false;
         const ensureCashForGrid = (needed) => {{
-          if (cash >= needed || anchorQty === 0) return;
+          if (cash >= needed) return true;
+          if (anchorQty === 0) return false;
           if (!tBull || isBear || anchorQty * tc > totalEquity * bullTqqq * 0.5) {{
             const sellT = Math.min(anchorQty, Math.ceil((needed - cash) / (tc * (1.0 - fee))));
             if (sellT > 0) {{
@@ -617,13 +618,15 @@ def main():
               trades.push({{
                 date: currDate, side: "SELL", type: "TQQQ", qty: sellT, price: tc,
                 costBasis: anchorAvgPrice, pnl: pnl, retPct: retPct, cumPnL: cumRealizedPnL,
-                reason: "섀넌 크로스 환전 (SOXL 저점 매수용)"
+                reason: "섀넌 크로스 환전 (익일 T+1 SOXL 매수용)"
               }});
               anchorQty -= sellT;
               if (anchorQty === 0) anchorAvgPrice = 0.0;
               soldTqqqToday = true;
+              return false; // T+1: sell TQQQ today, buy SOXL tomorrow
             }}
           }}
+          return false;
         }};
 
         // 2. SOXL Compounding Grid + Cycle Lock + 5-day SMA Reverse Mode
@@ -704,8 +707,7 @@ def main():
                   if (c <= gridAvgPrice) {{
                     const b1 = Math.floor(half / c);
                     if (b1 > 0) {{
-                      ensureCashForGrid(b1 * c * (1.0 + fee));
-                      if (cash >= b1 * c * (1.0 + fee)) {{
+                      if (ensureCashForGrid(b1 * c * (1.0 + fee)) && cash >= b1 * c * (1.0 + fee)) {{
                         const cost = b1 * c;
                         const txFee = cost * fee;
                         cash -= (cost + txFee);
@@ -723,8 +725,7 @@ def main():
                   if (c <= priceStar) {{
                     const b2 = Math.floor(half / c);
                     if (b2 > 0) {{
-                      ensureCashForGrid(b2 * c * (1.0 + fee));
-                      if (cash >= b2 * c * (1.0 + fee)) {{
+                      if (ensureCashForGrid(b2 * c * (1.0 + fee)) && cash >= b2 * c * (1.0 + fee)) {{
                         const cost = b2 * c;
                         const txFee = cost * fee;
                         cash -= (cost + txFee);
@@ -742,8 +743,7 @@ def main():
                 }} else if (c <= priceStar) {{
                   const b = Math.floor(dynUnit / c);
                   if (b > 0) {{
-                    ensureCashForGrid(b * c * (1.0 + fee));
-                    if (cash >= b * c * (1.0 + fee)) {{
+                    if (ensureCashForGrid(b * c * (1.0 + fee)) && cash >= b * c * (1.0 + fee)) {{
                       const cost = b * c;
                       const txFee = cost * fee;
                       cash -= (cost + txFee);
@@ -766,8 +766,7 @@ def main():
             gridSeed = totalEquity * (isBear ? bearGridCap : bullGridCap);
             const b = Math.floor(Math.min(availGridCash, gridSeed / cycleSplits) / c);
             if (b > 0) {{
-              ensureCashForGrid(b * c * (1.0 + fee));
-              if (cash >= b * c * (1.0 + fee)) {{
+              if (ensureCashForGrid(b * c * (1.0 + fee)) && cash >= b * c * (1.0 + fee)) {{
                 const cost = b * c;
                 const txFee = cost * fee;
                 cash -= (cost + txFee);
@@ -804,8 +803,7 @@ def main():
           }} else if (c <= sma5 && availGridCash > c) {{
             const b = Math.floor(Math.min(availGridCash, Math.max(cash, liquidPool) / 4.0) / c);
             if (b > 0) {{
-              ensureCashForGrid(b * c * (1.0 + fee));
-              if (cash >= b * c * (1.0 + fee)) {{
+              if (ensureCashForGrid(b * c * (1.0 + fee)) && cash >= b * c * (1.0 + fee)) {{
                 const cost = b * c;
                 const txFee = cost * fee;
                 cash -= (cost + txFee);
@@ -836,7 +834,8 @@ def main():
 
         const effTargetVal = (tBear && tDisp < 0.75) ? Math.max(targetVal, eqForTqqq * 0.15) : targetVal;
         if (!soldTqqqToday && targetVal > currentVal * 1.10) {{
-          const diff = Math.min(targetVal - currentVal, eqForTqqq * 0.10);
+          const maxBuyCash = Math.max(0.0, cash - eqForTqqq * 0.10);
+          const diff = Math.min(targetVal - currentVal, eqForTqqq * 0.10, maxBuyCash);
           const bQty = Math.floor(diff / tc);
           if (bQty > 0 && cash >= bQty * tc * (1.0 + fee)) {{
             const cost = bQty * tc;
@@ -968,7 +967,7 @@ def main():
       const effMomCore = isBubble ? 0.15 : (st.momSoxlCore || 0.25);
       const effParkCap = isBubble ? 0.70 : st.parkCap;
       if (isBubble) {{
-        statusNotes.push(`<strong>버블가속 자동 방어 중</strong>: 파킹 상한 <strong>95% → 70%</strong> · SOXL 코어 <strong>25% → 15%</strong> 자동 축소`);
+        statusNotes.push(`<strong>버블가속 자동 방어 중</strong>: 파킹 상한 <strong>90% → 70%</strong> · SOXL 코어 <strong>25% → 15%</strong> 자동 축소`);
       }}
       const addCard = (tag, tagCls, title, cond, qtyTxt, note) => {{
         cards.push(`

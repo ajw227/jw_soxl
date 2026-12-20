@@ -554,7 +554,7 @@
         const tDisp = tSma200 > 0 ? tqqqPrice / tSma200 : 1.0;
         const soxlStronger = sBull && sDisp > tDisp * 1.08;
         const isBubble = (sBull && sDisp >= 1.40 && (window._soxlSlope50 || 0) >= 0.10) || (tBull && tDisp >= 1.40);
-        const effParkCap = isBubble ? 0.70 : 0.95;
+        const effParkCap = isBubble ? 0.70 : 0.90;
         const momCore = soxlStronger ? (isBubble ? 0.15 : 0.25) : 0.0;
         let tgtTqqqRatio = tBull ? (0.60 - momCore) : (!tBear && tqqqQty > 0 ? 0.30 : 0.05);
         if (tBull && totalEquity > 0) {
@@ -564,15 +564,16 @@
           orders.push({
             type: "WAIT",
             badge: "버블가속 자동 방어 중",
-            title: `TQQQ 파킹 상한 95% → 70% · SOXL 코어 25% → 15% 자동 축소 적용 (50일선 기울기 +${((window._soxlSlope50 || 0) * 100).toFixed(1)}%)`,
+            title: `TQQQ 파킹 상한 90% → 70% · SOXL 코어 25% → 15% 자동 축소 적용 (50일선 기울기 +${((window._soxlSlope50 || 0) * 100).toFixed(1)}%)`,
             reason: ""
           });
         }
         if (tDisp >= 1.50 && tqqqQty > 0) tgtTqqqRatio *= 0.75;
         const tgtTqqqVal = totalEquity * tgtTqqqRatio;
         const diffVal = tgtTqqqVal - tqqqVal;
-        if ((tqqqQty === 0 ? tgtTqqqVal >= tqqqPrice : diffVal > totalEquity * 0.05) && cash >= tqqqPrice) {
-          const bTqqq = Math.floor(Math.min(diffVal, cash, totalEquity * 0.10) / tqqqPrice);
+        const maxTqqqBuyCash = Math.max(0, cash - totalEquity * 0.10);
+        if ((tqqqQty === 0 ? tgtTqqqVal >= tqqqPrice : diffVal > totalEquity * 0.05) && maxTqqqBuyCash >= tqqqPrice) {
+          const bTqqq = Math.floor(Math.min(diffVal, maxTqqqBuyCash, totalEquity * 0.10) / tqqqPrice);
           if (bTqqq > 0) {
             const tBuyLoc = (tqqqPrice * 1.15).toFixed(2);
             orders.push({
