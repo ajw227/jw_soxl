@@ -473,7 +473,6 @@ def main():
       const fee = Math.max(0.0, Number(feeRate) || 0.0);
       let totalFees = 0.0;
       let cash = initialCapital;
-      let reserveCash = 0.0; // Bubble-acceleration locked profit reserve
       let anchorQty = 0; // TQQQ Core Shares
       let anchorAvgPrice = 0.0;
       let sCoreQty = 0;  // SOXL Momentum Core Shares
@@ -540,31 +539,21 @@ def main():
         const tBull = tRegime === "BULL";
         const tBear = tRegime === "BEAR";
         const slope50 = i >= 20 ? (sma50 / bars[i - 20][3] - 1.0) : 0.0;
-        const skimRatio = ((isBull && disp200 >= 1.40 && slope50 >= 0.10) || (tBull && tDisp >= 1.40))
-          ? Math.min(0.85, 0.30 + (Math.max(disp200, tDisp) - 1.40) * 1.5)
-          : 0.0;
-        const skimProfit = (pnl) => {{
-          if (skimRatio <= 0.0 || pnl <= 0.0) return;
-          const skim = Math.min(cash, pnl * skimRatio);
-          if (skim > 0.0) {{ cash -= skim; reserveCash += skim; }}
-        }};
-        if (isBear && reserveCash > 1.0) {{
-          const rel = reserveCash * 0.25;
-          cash += rel;
-          reserveCash -= rel;
-        }}
+        const isBubble = (isBull && disp200 >= 1.40 && slope50 >= 0.10) || (tBull && tDisp >= 1.40);
+        const effMomCore = isBubble ? 0.15 : momSoxlCore;
+        const effParkCap = isBubble ? 0.70 : parkCap;
         const totalEquity = cash + anchorQty * tc + (sCoreQty + gridQty) * c;
         const investedGrid = gridQty * gridAvgPrice;
 
-        // 1. Momentum Core Split (SOXL 주도장 시 코어 25% SOXL 병행, 8% 버퍼) + Long-term TQQQ Core
+        // 1. Momentum Core Split (SOXL 주도장 시 코어 25% 병행, 버블가속 시 15% 자동 축소, 8% 버퍼)
         const soxlStronger = isBull && disp200 > tDisp * 1.08;
-        let tgtSoxlCoreRatio = soxlStronger ? momSoxlCore : 0.0;
+        let tgtSoxlCoreRatio = soxlStronger ? effMomCore : 0.0;
         if (disp200 >= 1.50 && sCoreQty > 0) tgtSoxlCoreRatio *= 0.70;
 
         let targetRatio = tBull ? (bullTqqq - tgtSoxlCoreRatio) : (!tBear && anchorQty > 0 ? bullTqqq * 0.5 : bearTqqq);
         if (tBull) {{
           const soxlVal = (sCoreQty + gridQty) * c;
-          targetRatio = Math.max(targetRatio, Math.max(0.0, parkCap - soxlVal / totalEquity));
+          targetRatio = Math.max(targetRatio, Math.max(0.0, effParkCap - soxlVal / totalEquity));
         }}
         if (tDisp >= 1.50 && anchorQty > 0) {{
           targetRatio *= 0.75;
@@ -608,7 +597,6 @@ def main():
             }});
             sCoreQty -= sQty;
             if (sCoreQty === 0) sCoreAvgPrice = 0.0;
-            skimProfit(pnl);
           }}
         }}
 
@@ -633,7 +621,6 @@ def main():
               anchorQty -= sellT;
               if (anchorQty === 0) anchorAvgPrice = 0.0;
               soldTqqqToday = true;
-              skimProfit(pnl);
             }}
           }}
         }};
@@ -679,7 +666,6 @@ def main():
               gridQty = 0;
               gridAvgPrice = 0.0;
               cycles += 1;
-              skimProfit(pnl);
               gridSeed = (cash + anchorQty * tc + sCoreQty * c) * (isBear ? bearGridCap : bullGridCap);
             }} else {{
               if (c >= priceStar) {{
@@ -698,7 +684,6 @@ def main():
                     reason: `별률 쿼터 매도 (${{retPct >= 0 ? "+" : ""}}${{retPct.toFixed(1)}}%)`
                   }});
                   gridQty -= qCut;
-                  skimProfit(pnl);
                   if (gridQty === 0) {{
                     gridAvgPrice = 0.0;
                     cycles += 1;
@@ -841,7 +826,7 @@ def main():
         if (tBull) {{
           const eqNow = cash + anchorQty * tc + (sCoreQty + gridQty) * c;
           const soxlValNow = (sCoreQty + gridQty) * c;
-          postTqqqRatio = Math.max(postTqqqRatio, Math.max(0.0, parkCap - soxlValNow / eqNow));
+          postTqqqRatio = Math.max(postTqqqRatio, Math.max(0.0, effParkCap - soxlValNow / eqNow));
         }}
         if (tDisp >= 1.50 && anchorQty > 0) postTqqqRatio *= 0.75;
         const eqForTqqq = cash + anchorQty * tc + (sCoreQty + gridQty) * c;
@@ -886,17 +871,16 @@ def main():
             }});
             anchorQty -= sQty;
             if (anchorQty === 0) anchorAvgPrice = 0.0;
-            skimProfit(pnl);
           }}
         }}
 
         const totHolding = sCoreQty + gridQty;
-        const eq = cash + reserveCash + anchorQty * tc + totHolding * c;
+        const eq = cash + anchorQty * tc + totHolding * c;
         const totAvg = totHolding > 0 ? ((sCoreQty * sCoreAvgPrice) + (gridQty * gridAvgPrice)) / totHolding : 0.0;
         const retVsAvg = totAvg > 0 ? ((c - totAvg) / totAvg) * 100.0 : 0.0;
 
         daily.push({{
-          date: currDate, close: c, tqqqClose: tc, cash: cash + reserveCash, activeCash: cash, reserveCash: reserveCash, anchorQty: anchorQty, anchorAvg: anchorAvgPrice,
+          date: currDate, close: c, tqqqClose: tc, cash: cash, anchorQty: anchorQty, anchorAvg: anchorAvgPrice,
           sCoreQty: sCoreQty, gridQty: gridQty, gridAvg: gridAvgPrice, totHolding: totHolding,
           totAvg: totAvg, retVsAvg: retVsAvg, equity: eq, cumPnL: cumRealizedPnL
         }});
@@ -929,7 +913,6 @@ def main():
         tRegime,
         reverseMode,
         cash,
-        reserveCash,
         lastSlope50: bars.length >= 21 ? (bars[bars.length - 1][3] / bars[bars.length - 21][3] - 1.0) : 0.0,
         anchorQty,
         anchorAvgPrice,
@@ -976,17 +959,15 @@ def main():
         ? `🔄 리버스 (${{isBear ? "SOXL 하락" : "SOXL 일반"}})`
         : (isBull ? "📈 SOXL 상승" : (isBear ? "📉 SOXL 하락" : "⚖️ SOXL 중립"));
 
-      meta.textContent = `${{st.lastDate}} · SOXL $${{st.close.toFixed(2)}} (5일선 $${{st.nextSma5.toFixed(2)}}) · TQQQ $${{st.tqqqClose.toFixed(2)}} · 현금 $${{Math.round(st.cash).toLocaleString()}}${{st.reserveCash > 1 ? ` (예비비금고 $${{Math.round(st.reserveCash).toLocaleString()}})` : ""}}`;
+      meta.textContent = `${{st.lastDate}} · SOXL $${{st.close.toFixed(2)}} (5일선 $${{st.nextSma5.toFixed(2)}}) · TQQQ $${{st.tqqqClose.toFixed(2)}} · 현금 $${{Math.round(st.cash).toLocaleString()}}`;
 
       const cards = [];
       const statusNotes = [];
-      const nextSkimRatio = ((isBull && st.disp200 >= 1.40 && (st.lastSlope50 || 0) >= 0.10) || (tBull && st.tqqqDisp200 >= 1.40))
-        ? Math.min(0.85, 0.30 + (Math.max(st.disp200, st.tqqqDisp200) - 1.40) * 1.5)
-        : 0.0;
-      if (nextSkimRatio > 0) {{
-        statusNotes.push(`<strong>버블가속 예비비 적립 발동</strong>: 매도 실현수익의 <strong>${{Math.round(nextSkimRatio * 100)}}%</strong>를 예비비 금고에 분리 적립`);
-      }} else if (isBear && (st.reserveCash || 0) > 1) {{
-        statusNotes.push(`<strong>하락장 예비비 점진 해금</strong>: 금고 $${{Math.round(st.reserveCash).toLocaleString()}} 중 25%($${{Math.round(st.reserveCash * 0.25).toLocaleString()}}) 현금 투입`);
+      const isBubble = (isBull && st.disp200 >= 1.40 && (st.lastSlope50 || 0) >= 0.10) || (tBull && st.tqqqDisp200 >= 1.40);
+      const effMomCore = isBubble ? 0.15 : (st.momSoxlCore || 0.25);
+      const effParkCap = isBubble ? 0.70 : st.parkCap;
+      if (isBubble) {{
+        statusNotes.push(`<strong>버블가속 자동 방어 중</strong>: 파킹 상한 <strong>95% → 70%</strong> · SOXL 코어 <strong>25% → 15%</strong> 자동 축소`);
       }}
       const addCard = (tag, tagCls, title, cond, qtyTxt, note) => {{
         cards.push(`
@@ -1004,7 +985,7 @@ def main():
 
       // 1. Momentum Core (SOXL, 8% 버퍼) + Long-term TQQQ Core Order
       const soxlStronger = isBull && st.disp200 > st.tqqqDisp200 * 1.08;
-      let tgtSoxlCoreRatio = soxlStronger ? (st.momSoxlCore || 0.25) : 0.0;
+      let tgtSoxlCoreRatio = soxlStronger ? effMomCore : 0.0;
       if (st.disp200 >= 1.50 && (st.sCoreQty || 0) > 0) tgtSoxlCoreRatio *= 0.70;
       const curSCoreQty = st.sCoreQty || 0;
       const tgtSVal = st.totalEquity * tgtSoxlCoreRatio;
@@ -1033,7 +1014,7 @@ def main():
       let tgtTqqqRatio = tBull ? (st.bullTqqq - tgtSoxlCoreRatio) : (!tBear && st.anchorQty > 0 ? st.bullTqqq * 0.5 : st.bearTqqq);
       if (tBull) {{
         const soxlVal = ((st.sCoreQty || 0) + st.gridQty) * st.close;
-        tgtTqqqRatio = Math.max(tgtTqqqRatio, Math.max(0.0, st.parkCap - soxlVal / st.totalEquity));
+        tgtTqqqRatio = Math.max(tgtTqqqRatio, Math.max(0.0, effParkCap - soxlVal / st.totalEquity));
       }}
       if (st.tqqqDisp200 >= 1.50 && st.anchorQty > 0) tgtTqqqRatio *= 0.75;
       const targetVal = st.totalEquity * tgtTqqqRatio;
