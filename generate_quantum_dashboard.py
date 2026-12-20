@@ -473,6 +473,7 @@ def main():
       const fee = Math.max(0.0, Number(feeRate) || 0.0);
       let totalFees = 0.0;
       let cash = initialCapital;
+      let reserveCash = 0.0; // Bubble-acceleration locked profit reserve
       let anchorQty = 0; // TQQQ Core Shares
       let anchorAvgPrice = 0.0;
       let sCoreQty = 0;  // SOXL Momentum Core Shares
@@ -538,6 +539,20 @@ def main():
         const isBear = smoothRegime === "BEAR";
         const tBull = tRegime === "BULL";
         const tBear = tRegime === "BEAR";
+        const slope50 = i >= 20 ? (sma50 / bars[i - 20][3] - 1.0) : 0.0;
+        const skimRatio = ((isBull && disp200 >= 1.40 && slope50 >= 0.10) || (tBull && tDisp >= 1.40))
+          ? Math.min(0.85, 0.30 + (Math.max(disp200, tDisp) - 1.40) * 1.5)
+          : 0.0;
+        const skimProfit = (pnl) => {{
+          if (skimRatio <= 0.0 || pnl <= 0.0) return;
+          const skim = Math.min(cash, pnl * skimRatio);
+          if (skim > 0.0) {{ cash -= skim; reserveCash += skim; }}
+        }};
+        if (isBear && reserveCash > 1.0) {{
+          const rel = reserveCash * 0.25;
+          cash += rel;
+          reserveCash -= rel;
+        }}
         const totalEquity = cash + anchorQty * tc + (sCoreQty + gridQty) * c;
         const investedGrid = gridQty * gridAvgPrice;
 
@@ -593,6 +608,7 @@ def main():
             }});
             sCoreQty -= sQty;
             if (sCoreQty === 0) sCoreAvgPrice = 0.0;
+            skimProfit(pnl);
           }}
         }}
 
@@ -617,6 +633,7 @@ def main():
               anchorQty -= sellT;
               if (anchorQty === 0) anchorAvgPrice = 0.0;
               soldTqqqToday = true;
+              skimProfit(pnl);
             }}
           }}
         }};
@@ -662,6 +679,7 @@ def main():
               gridQty = 0;
               gridAvgPrice = 0.0;
               cycles += 1;
+              skimProfit(pnl);
               gridSeed = (cash + anchorQty * tc + sCoreQty * c) * (isBear ? bearGridCap : bullGridCap);
             }} else {{
               if (c >= priceStar) {{
@@ -680,6 +698,7 @@ def main():
                     reason: `별률 쿼터 매도 (${{retPct >= 0 ? "+" : ""}}${{retPct.toFixed(1)}}%)`
                   }});
                   gridQty -= qCut;
+                  skimProfit(pnl);
                   if (gridQty === 0) {{
                     gridAvgPrice = 0.0;
                     cycles += 1;
@@ -867,16 +886,17 @@ def main():
             }});
             anchorQty -= sQty;
             if (anchorQty === 0) anchorAvgPrice = 0.0;
+            skimProfit(pnl);
           }}
         }}
 
         const totHolding = sCoreQty + gridQty;
-        const eq = cash + anchorQty * tc + totHolding * c;
+        const eq = cash + reserveCash + anchorQty * tc + totHolding * c;
         const totAvg = totHolding > 0 ? ((sCoreQty * sCoreAvgPrice) + (gridQty * gridAvgPrice)) / totHolding : 0.0;
         const retVsAvg = totAvg > 0 ? ((c - totAvg) / totAvg) * 100.0 : 0.0;
 
         daily.push({{
-          date: currDate, close: c, tqqqClose: tc, cash: cash, anchorQty: anchorQty, anchorAvg: anchorAvgPrice,
+          date: currDate, close: c, tqqqClose: tc, cash: cash + reserveCash, activeCash: cash, reserveCash: reserveCash, anchorQty: anchorQty, anchorAvg: anchorAvgPrice,
           sCoreQty: sCoreQty, gridQty: gridQty, gridAvg: gridAvgPrice, totHolding: totHolding,
           totAvg: totAvg, retVsAvg: retVsAvg, equity: eq, cumPnL: cumRealizedPnL
         }});
@@ -909,6 +929,8 @@ def main():
         tRegime,
         reverseMode,
         cash,
+        reserveCash,
+        lastSlope50: bars.length >= 21 ? (bars[bars.length - 1][3] / bars[bars.length - 21][3] - 1.0) : 0.0,
         anchorQty,
         anchorAvgPrice,
         sCoreQty,
@@ -954,10 +976,18 @@ def main():
         ? `🔄 리버스 (${{isBear ? "SOXL 하락" : "SOXL 일반"}})`
         : (isBull ? "📈 SOXL 상승" : (isBear ? "📉 SOXL 하락" : "⚖️ SOXL 중립"));
 
-      meta.textContent = `${{st.lastDate}} · SOXL $${{st.close.toFixed(2)}} (5일선 $${{st.nextSma5.toFixed(2)}}) · TQQQ $${{st.tqqqClose.toFixed(2)}} · 현금 $${{Math.round(st.cash).toLocaleString()}}`;
+      meta.textContent = `${{st.lastDate}} · SOXL $${{st.close.toFixed(2)}} (5일선 $${{st.nextSma5.toFixed(2)}}) · TQQQ $${{st.tqqqClose.toFixed(2)}} · 현금 $${{Math.round(st.cash).toLocaleString()}}${{st.reserveCash > 1 ? ` (예비비금고 $${{Math.round(st.reserveCash).toLocaleString()}})` : ""}}`;
 
       const cards = [];
       const statusNotes = [];
+      const nextSkimRatio = ((isBull && st.disp200 >= 1.40 && (st.lastSlope50 || 0) >= 0.10) || (tBull && st.tqqqDisp200 >= 1.40))
+        ? Math.min(0.85, 0.30 + (Math.max(st.disp200, st.tqqqDisp200) - 1.40) * 1.5)
+        : 0.0;
+      if (nextSkimRatio > 0) {{
+        statusNotes.push(`<strong>버블가속 예비비 적립 발동</strong>: 매도 실현수익의 <strong>${{Math.round(nextSkimRatio * 100)}}%</strong>를 예비비 금고에 분리 적립`);
+      }} else if (isBear && (st.reserveCash || 0) > 1) {{
+        statusNotes.push(`<strong>하락장 예비비 점진 해금</strong>: 금고 $${{Math.round(st.reserveCash).toLocaleString()}} 중 25%($${{Math.round(st.reserveCash * 0.25).toLocaleString()}}) 현금 투입`);
+      }}
       const addCard = (tag, tagCls, title, cond, qtyTxt, note) => {{
         cards.push(`
           <div class="rounded-2xl bg-white/90 border-2 border-pink-100 p-3 space-y-1.5 shadow-sm">

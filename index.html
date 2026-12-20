@@ -215,6 +215,13 @@
                 <input type="number" inputmode="decimal" id="inUsdKrw" value="1338.86" step="1" min="100" class="field-input w-full rounded-xl px-2.5 py-2 text-xs sm:text-sm font-mono font-bold text-amber-900 border-amber-200 bg-white/80">
               </div>
             </div>
+            <div class="flex items-center justify-between gap-2 pt-1 border-t border-amber-200/60">
+              <label for="inReserveCash" class="text-[11px] font-bold text-amber-900">🔒 버블 예비비 금고 ($)</label>
+              <div class="relative w-32">
+                <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-amber-500 font-mono font-bold text-xs">$</span>
+                <input type="number" inputmode="decimal" id="inReserveCash" value="0" step="10" min="0" class="field-input w-full rounded-xl pl-6 pr-2 py-1 text-xs font-mono font-bold text-amber-900 border-amber-200 bg-white/80">
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -335,6 +342,7 @@
       document.getElementById("inAvgPrice").value = acc.avgPrice ?? 0;
       document.getElementById("inCash").value = acc.cash ?? 0;
       document.getElementById("inCashKrw").value = acc.cashKrw ?? 0;
+      document.getElementById("inReserveCash").value = acc.reserveCash ?? 0;
       document.getElementById("inTqqqQty").value = acc.tqqqQty ?? 0;
     }
 
@@ -453,8 +461,11 @@
       let usdKrw = parseFloat(document.getElementById("inUsdKrw").value);
       if (isNaN(usdKrw) || usdKrw <= 0) usdKrw = 1338.86;
 
+      let reserveCash = parseFloat(document.getElementById("inReserveCash").value);
+      if (isNaN(reserveCash) || reserveCash < 0) reserveCash = 0;
+
       const krwInUsd = cashKrw / usdKrw;
-      const cash = cashUsd + krwInUsd;
+      const cash = Math.max(0, cashUsd + krwInUsd - reserveCash);
 
       let tqqqQty = parseInt(document.getElementById("inTqqqQty").value, 10);
       if (isNaN(tqqqQty) || tqqqQty < 0) tqqqQty = 0;
@@ -474,6 +485,7 @@
         activeAcc.avgPrice = avgPrice;
         activeAcc.cash = cashUsd;
         activeAcc.cashKrw = cashKrw;
+        activeAcc.reserveCash = reserveCash;
         activeAcc.tqqqQty = tqqqQty;
         saveAccounts();
       }
@@ -538,6 +550,22 @@
           type: "WAIT",
           badge: "3배 레버리지 비중 주의",
           title: `SOXL+TQQQ 합산 비중 ${levRatio.toFixed(1)}% (80% 초과 — 급락 시 변동성 유의)`,
+          reason: ""
+        });
+      }
+      if (isBear && reserveCash > 1) {
+        orders.push({
+          type: "WAIT",
+          badge: "하락장 예비비 점진 해금",
+          title: `예비비 금고 $${Math.round(reserveCash).toLocaleString()} 중 25%($${Math.round(reserveCash * 0.25).toLocaleString()})를 오늘 주문 가능 현금으로 해금하세요.`,
+          reason: ""
+        });
+      } else if (close >= sma200 && close >= sma50 && (sma200 > 0 && close / sma200 >= 1.40) && (window._soxlSlope50 || 0) >= 0.10) {
+        const sr = Math.min(0.85, 0.30 + (close / sma200 - 1.40) * 1.5);
+        orders.push({
+          type: "WAIT",
+          badge: "버블가속 예비비 적립",
+          title: `오늘 매도 실현수익의 ${Math.round(sr * 100)}%를 예비비 금고에 분리 적립하세요 (50일선 20일 상승률 +${((window._soxlSlope50 || 0) * 100).toFixed(1)}%).`,
           reason: ""
         });
       }
@@ -1113,6 +1141,11 @@
               if (d.tqqqSma200) window._tqqqSma200 = Number(d.tqqqSma200);
               if (d.history && Array.isArray(d.history.closes) && d.history.closes.length >= 5) {
                 window._soxlSma5 = d.history.closes.slice(-5).reduce((a, b) => a + Number(b), 0) / 5.0;
+                if (Array.isArray(d.history.sma50) && d.history.sma50.length >= 21) {
+                  const sNow = Number(d.history.sma50[d.history.sma50.length - 1]);
+                  const sPrev20 = Number(d.history.sma50[d.history.sma50.length - 21]);
+                  if (sPrev20 > 0) window._soxlSlope50 = sNow / sPrev20 - 1.0;
+                }
                 if (Array.isArray(d.history.sma200) && d.history.closes.length >= 2 && d.history.sma200.length >= 2) {
                   const pC = Number(d.history.closes[d.history.closes.length - 2]);
                   const p200 = Number(d.history.sma200[d.history.sma200.length - 2]);
@@ -1164,7 +1197,7 @@
       document.getElementById("btnRenameAccount").addEventListener("click", renameAccount);
       document.getElementById("btnDeleteAccount").addEventListener("click", deleteAccount);
 
-      ["inQty", "inAvgPrice", "inPrice", "inCash", "inCashKrw", "inUsdKrw", "inTqqqQty", "inTqqqPrice", "inSMA200", "inSMA50"].forEach(id => {
+      ["inQty", "inAvgPrice", "inPrice", "inCash", "inCashKrw", "inUsdKrw", "inReserveCash", "inTqqqQty", "inTqqqPrice", "inSMA200", "inSMA50"].forEach(id => {
         document.getElementById(id).addEventListener("input", () => {
           calculateOrders(id === "inPrice");
         });
