@@ -372,6 +372,7 @@ def main():
               <th class="py-2.5 px-3 text-right">통합 평단가</th>
               <th class="py-2.5 px-3 text-right">평단 대비</th>
               <th class="py-2.5 px-3 text-right">현금 잔고</th>
+              <th class="py-2.5 px-3 text-right">현금비중 / 방어</th>
               <th class="py-2.5 px-3 text-right font-bold">계좌 총 평가액</th>
               <th class="py-2.5 px-3 text-right">MDD</th>
             </tr>
@@ -882,7 +883,7 @@ def main():
         daily.push({{
           date: currDate, close: c, tqqqClose: tc, cash: cash, anchorQty: anchorQty, anchorAvg: anchorAvgPrice,
           sCoreQty: sCoreQty, gridQty: gridQty, gridAvg: gridAvgPrice, totHolding: totHolding,
-          totAvg: totAvg, retVsAvg: retVsAvg, equity: eq, cumPnL: cumRealizedPnL
+          totAvg: totAvg, retVsAvg: retVsAvg, equity: eq, cumPnL: cumRealizedPnL, isBubble: isBubble
         }});
       }}
 
@@ -1450,6 +1451,10 @@ def main():
       const tbodyDaily = document.getElementById("tbodyDaily");
       tbodyDaily.innerHTML = dailyList.map(d => {{
         const retSign = d.retVsAvg >= 0 ? '+' : '';
+        const cashPctVal = d.equity > 0 ? (d.cash / d.equity) * 100.0 : 0.0;
+        const cashGuardHtml = d.isBubble
+          ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 whitespace-nowrap">🛡️ ${{cashPctVal.toFixed(1)}}%</span>`
+          : `<span class="text-[#6b5344]">${{cashPctVal.toFixed(1)}}%</span>`;
         return `
           <tr class="hover:bg-pink-50/50 transition">
             <td class="py-2 px-3 text-[#4a3728] whitespace-nowrap">${{d.date}}</td>
@@ -1460,6 +1465,7 @@ def main():
             <td class="py-2 px-3 text-right text-[#6b5344]">${{d.totAvg > 0 ? '$' + d.totAvg.toFixed(2) : '-'}}</td>
             <td class="py-2 px-3 text-right font-bold ${{d.retVsAvg >= 0 ? 'text-emerald-700' : 'text-rose-600'}}">${{d.totAvg > 0 ? retSign + d.retVsAvg.toFixed(1) + '%' : '-'}}</td>
             <td class="py-2 px-3 text-right text-[#6b5344]">$${{Math.round(d.cash).toLocaleString()}}</td>
+            <td class="py-2 px-3 text-right">${{cashGuardHtml}}</td>
             <td class="py-2 px-3 text-right font-bold text-[#4a3728]">$${{Math.round(d.equity).toLocaleString()}}</td>
             <td class="py-2 px-3 text-right text-rose-600">${{d.dd.toFixed(1)}}%</td>
           </tr>
