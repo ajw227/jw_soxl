@@ -474,6 +474,7 @@ def main():
       const fee = Math.max(0.0, Number(feeRate) || 0.0);
       let totalFees = 0.0;
       let cash = initialCapital;
+      let unsettled = 0.0; // T+1: same-day sell proceeds become spendable next trading day
       let anchorQty = 0; // TQQQ Core Shares
       let anchorAvgPrice = 0.0;
       let sCoreQty = 0;  // SOXL Momentum Core Shares
@@ -543,6 +544,8 @@ def main():
         const isBubble = (isBull && disp200 >= 1.40 && slope50 >= 0.10) || (tBull && tDisp >= 1.40);
         const effMomCore = isBubble ? 0.15 : momSoxlCore;
         const effParkCap = isBubble ? 0.70 : parkCap;
+        cash += unsettled;
+        unsettled = 0.0;
         const totalEquity = cash + anchorQty * tc + (sCoreQty + gridQty) * c;
         const investedGrid = gridQty * gridAvgPrice;
 
@@ -586,7 +589,7 @@ def main():
           if (sQty > 0) {{
             const proceeds = sQty * c;
             const txFee = proceeds * fee;
-            cash += (proceeds - txFee);
+            unsettled += (proceeds - txFee);
             totalFees += txFee;
             const pnl = (c - sCoreAvgPrice) * sQty - txFee;
             const retPct = sCoreAvgPrice > 0 ? ((c - sCoreAvgPrice) / sCoreAvgPrice) * 100.0 : 0.0;
@@ -603,6 +606,7 @@ def main():
 
         let soldTqqqToday = false;
         const ensureCashForGrid = (needed) => {{
+          if (soldTqqqToday) return false;
           if (cash >= needed) return true;
           if (anchorQty === 0) return false;
           if (!tBull || isBear || anchorQty * tc > totalEquity * bullTqqq * 0.5) {{
@@ -610,7 +614,7 @@ def main():
             if (sellT > 0) {{
               const proceeds = sellT * tc;
               const txFee = proceeds * fee;
-              cash += (proceeds - txFee);
+              unsettled += (proceeds - txFee);
               totalFees += txFee;
               const pnl = (tc - anchorAvgPrice) * sellT - txFee;
               const retPct = anchorAvgPrice > 0 ? ((tc - anchorAvgPrice) / anchorAvgPrice) * 100.0 : 0.0;
@@ -644,7 +648,7 @@ def main():
           if (gridQty === 0) {{
             gridAvgPrice = 0.0;
             cycles += 1;
-            gridSeed = (cash + anchorQty * tc + sCoreQty * c) * (isBear ? bearGridCap : bullGridCap);
+            gridSeed = (cash + unsettled + anchorQty * tc + sCoreQty * c) * (isBear ? bearGridCap : bullGridCap);
           }}
         }}
 
@@ -657,7 +661,7 @@ def main():
             if (c >= priceTarget) {{
               const proceeds = gridQty * c;
               const txFee = proceeds * fee;
-              cash += (proceeds - txFee);
+              unsettled += (proceeds - txFee);
               totalFees += txFee;
               const pnl = (c - gridAvgPrice) * gridQty - txFee;
               const gainPct = ((c - gridAvgPrice) / gridAvgPrice) * 100.0;
@@ -670,14 +674,14 @@ def main():
               gridQty = 0;
               gridAvgPrice = 0.0;
               cycles += 1;
-              gridSeed = (cash + anchorQty * tc + sCoreQty * c) * (isBear ? bearGridCap : bullGridCap);
+              gridSeed = (cash + unsettled + anchorQty * tc + sCoreQty * c) * (isBear ? bearGridCap : bullGridCap);
             }} else {{
               if (c >= priceStar) {{
                 const qCut = Math.max(1, Math.floor(gridQty * 0.25));
                 if (qCut > 0) {{
                   const proceeds = qCut * c;
                   const txFee = proceeds * fee;
-                  cash += (proceeds - txFee);
+                  unsettled += (proceeds - txFee);
                   totalFees += txFee;
                   const pnl = (c - gridAvgPrice) * qCut - txFee;
                   const retPct = ((c - gridAvgPrice) / gridAvgPrice) * 100.0;
@@ -691,7 +695,7 @@ def main():
                   if (gridQty === 0) {{
                     gridAvgPrice = 0.0;
                     cycles += 1;
-                    gridSeed = (cash + anchorQty * tc + sCoreQty * c) * (isBear ? bearGridCap : bullGridCap);
+                    gridSeed = (cash + unsettled + anchorQty * tc + sCoreQty * c) * (isBear ? bearGridCap : bullGridCap);
                   }}
                 }}
               }}
@@ -789,7 +793,7 @@ def main():
             const sq = Math.max(1, Math.floor(gridQty / revDiv));
             const proceeds = sq * c;
             const txFee = proceeds * fee;
-            cash += (proceeds - txFee);
+            unsettled += (proceeds - txFee);
             totalFees += txFee;
             const pnl = (c - gridAvgPrice) * sq - txFee;
             const retPct = ((c - gridAvgPrice) / gridAvgPrice) * 100.0;
@@ -823,12 +827,12 @@ def main():
         // 3. TQQQ Core / Idle-Cash Parking (runs after SOXL Grid to avoid same-day round-trips)
         let postTqqqRatio = tBull ? (bullTqqq - tgtSoxlCoreRatio) : (!tBear && anchorQty > 0 ? bullTqqq * 0.5 : bearTqqq);
         if (tBull) {{
-          const eqNow = cash + anchorQty * tc + (sCoreQty + gridQty) * c;
+          const eqNow = cash + unsettled + anchorQty * tc + (sCoreQty + gridQty) * c;
           const soxlValNow = (sCoreQty + gridQty) * c;
           postTqqqRatio = Math.max(postTqqqRatio, Math.max(0.0, effParkCap - soxlValNow / eqNow));
         }}
         if (tDisp >= 1.50 && anchorQty > 0) postTqqqRatio *= 0.75;
-        const eqForTqqq = cash + anchorQty * tc + (sCoreQty + gridQty) * c;
+        const eqForTqqq = cash + unsettled + anchorQty * tc + (sCoreQty + gridQty) * c;
         const targetVal = eqForTqqq * postTqqqRatio;
         const currentVal = anchorQty * tc;
 
@@ -857,7 +861,7 @@ def main():
           if (sQty > 0) {{
             const proceeds = sQty * tc;
             const txFee = proceeds * fee;
-            cash += (proceeds - txFee);
+            unsettled += (proceeds - txFee);
             totalFees += txFee;
             const pnl = (tc - anchorAvgPrice) * sQty - txFee;
             const retPct = anchorAvgPrice > 0 ? ((tc - anchorAvgPrice) / anchorAvgPrice) * 100.0 : 0.0;
@@ -875,12 +879,12 @@ def main():
         }}
 
         const totHolding = sCoreQty + gridQty;
-        const eq = cash + anchorQty * tc + totHolding * c;
+        const eq = cash + unsettled + anchorQty * tc + totHolding * c;
         const totAvg = totHolding > 0 ? ((sCoreQty * sCoreAvgPrice) + (gridQty * gridAvgPrice)) / totHolding : 0.0;
         const retVsAvg = totAvg > 0 ? ((c - totAvg) / totAvg) * 100.0 : 0.0;
 
         daily.push({{
-          date: currDate, close: c, tqqqClose: tc, cash: cash, anchorQty: anchorQty, anchorAvg: anchorAvgPrice,
+          date: currDate, close: c, tqqqClose: tc, cash: cash + unsettled, anchorQty: anchorQty, anchorAvg: anchorAvgPrice,
           sCoreQty: sCoreQty, gridQty: gridQty, gridAvg: gridAvgPrice, totHolding: totHolding,
           totAvg: totAvg, retVsAvg: retVsAvg, equity: eq, cumPnL: cumRealizedPnL, isBubble: isBubble
         }});
