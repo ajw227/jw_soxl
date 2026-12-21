@@ -845,7 +845,7 @@ def main():
         const effTargetVal = (tBear && tDisp < 0.75) ? Math.max(targetVal, eqForTqqq * 0.15) : targetVal;
         if (!soldTqqqToday && targetVal > currentVal * 1.10) {{
           const maxBuyCash = Math.max(0.0, cash - eqForTqqq * 0.10);
-          const diff = Math.min(targetVal - currentVal, eqForTqqq * 0.10, maxBuyCash);
+          const diff = Math.min(targetVal - currentVal, eqForTqqq * 0.07, maxBuyCash);
           const bQty = Math.floor(diff / tc);
           if (bQty > 0 && cash >= bQty * tc * (1.0 + fee)) {{
             const cost = bQty * tc;
@@ -1032,7 +1032,7 @@ def main():
       const curTqqqVal = st.anchorQty * st.tqqqClose;
       const effTargetVal = (tBear && st.tqqqDisp200 < 0.75) ? Math.max(targetVal, st.totalEquity * 0.15) : targetVal;
       if (targetVal > curTqqqVal * 1.10) {{
-        const bQty = Math.floor(Math.min(targetVal - curTqqqVal, st.totalEquity * 0.10) / st.tqqqClose);
+        const bQty = Math.floor(Math.min(targetVal - curTqqqVal, st.totalEquity * 0.07) / st.tqqqClose);
         if (bQty > 0 && st.cash >= bQty * st.tqqqClose) {{
           const tBuyLoc = (st.tqqqClose * 1.15).toFixed(2);
           addCard("TQQQ 매수", "bg-sky-100 text-sky-800 border-sky-200", "TQQQ 코어/파킹 보충", `LOC 매수 $${{tBuyLoc}} 이하 (또는 MOC)`, `${{bQty.toLocaleString()}}주`, `현재가 $${{st.tqqqClose.toFixed(2)}} 기준 · 목표 비중 ${{(tgtTqqqRatio*100).toFixed(0)}}%`);

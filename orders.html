@@ -573,7 +573,7 @@
         const diffVal = tgtTqqqVal - tqqqVal;
         const maxTqqqBuyCash = Math.max(0, cash - totalEquity * 0.10);
         if ((tqqqQty === 0 ? tgtTqqqVal >= tqqqPrice : diffVal > totalEquity * 0.05) && maxTqqqBuyCash >= tqqqPrice) {
-          const bTqqq = Math.floor(Math.min(diffVal, maxTqqqBuyCash, totalEquity * 0.10) / tqqqPrice);
+          const bTqqq = Math.floor(Math.min(diffVal, maxTqqqBuyCash, totalEquity * 0.07) / tqqqPrice);
           if (bTqqq > 0) {
             const tBuyLoc = (tqqqPrice * 1.15).toFixed(2);
             orders.push({
