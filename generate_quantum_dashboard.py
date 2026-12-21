@@ -574,6 +574,7 @@ def main():
             const txFee = cost * fee;
             cash -= (cost + txFee);
             totalFees += txFee;
+            cumRealizedPnL -= txFee;
             sCoreAvgPrice = (sCoreAvgPrice * sCoreQty + cost) / (sCoreQty + bQty);
             sCoreQty += bQty;
             trades.push({{
@@ -716,6 +717,7 @@ def main():
                         const txFee = cost * fee;
                         cash -= (cost + txFee);
                         totalFees += txFee;
+                        cumRealizedPnL -= txFee;
                         gridAvgPrice = (gridAvgPrice * gridQty + cost) / (gridQty + b1);
                         gridQty += b1;
                         trades.push({{
@@ -734,6 +736,7 @@ def main():
                         const txFee = cost * fee;
                         cash -= (cost + txFee);
                         totalFees += txFee;
+                        cumRealizedPnL -= txFee;
                         gridAvgPrice = (gridAvgPrice * gridQty + cost) / (gridQty + b2);
                         gridQty += b2;
                         trades.push({{
@@ -752,6 +755,7 @@ def main():
                       const txFee = cost * fee;
                       cash -= (cost + txFee);
                       totalFees += txFee;
+                      cumRealizedPnL -= txFee;
                       gridAvgPrice = (gridAvgPrice * gridQty + cost) / (gridQty + b);
                       gridQty += b;
                       trades.push({{
@@ -775,6 +779,7 @@ def main():
                 const txFee = cost * fee;
                 cash -= (cost + txFee);
                 totalFees += txFee;
+                cumRealizedPnL -= txFee;
                 gridQty = b;
                 gridAvgPrice = c;
                 trades.push({{
@@ -812,6 +817,7 @@ def main():
                 const txFee = cost * fee;
                 cash -= (cost + txFee);
                 totalFees += txFee;
+                cumRealizedPnL -= txFee;
                 gridAvgPrice = (gridAvgPrice * gridQty + cost) / (gridQty + b);
                 gridQty += b;
                 trades.push({{
@@ -846,6 +852,7 @@ def main():
             const txFee = cost * fee;
             cash -= (cost + txFee);
             totalFees += txFee;
+            cumRealizedPnL -= txFee;
             anchorAvgPrice = (anchorAvgPrice * anchorQty + cost) / (anchorQty + bQty);
             anchorQty += bQty;
             trades.push({{
