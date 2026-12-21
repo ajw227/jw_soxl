@@ -441,6 +441,10 @@ def main():
       applyFilters();
     }}
 
+    const DEFAULT_TABLE_LIMIT = 200;
+    const TABLE_STEP = 300;
+    const tableLimits = {{ 1: DEFAULT_TABLE_LIMIT, 2: DEFAULT_TABLE_LIMIT, 3: DEFAULT_TABLE_LIMIT }};
+
     function switchTab(idx) {{
       currentActiveTab = idx;
       for (let i = 1; i <= 4; i++) {{
@@ -451,6 +455,12 @@ def main():
       document.getElementById(`tabBtn${{idx}}`).classList.add("active");
       document.getElementById(`tabBtn${{idx}}`).classList.remove("text-[#6b5344]");
       document.getElementById(`tabContent${{idx}}`).classList.remove("hidden");
+      renderActiveTable();
+    }}
+
+    function loadMoreRows(tabIdx, showAll = false) {{
+      tableLimits[tabIdx] = showAll ? Number.MAX_SAFE_INTEGER : (tableLimits[tabIdx] || DEFAULT_TABLE_LIMIT) + TABLE_STEP;
+      renderActiveTable();
     }}
 
     function toggleEquityScale() {{
@@ -1278,13 +1288,23 @@ def main():
     // Charts Rendering
     // -------------------------------------------------------------
     function renderCharts(subBars, capital) {{
-      const labels = currentDaily.map(d => d.date);
-      const stratEquity = currentDaily.map(d => d.equity);
+      const MAX_PTS = 500;
+      const n = currentDaily.length;
+      const step = n > MAX_PTS ? Math.ceil(n / MAX_PTS) : 1;
+      const idxs = [];
+      for (let i = 0; i < n; i += step) idxs.push(i);
+      if (n > 0 && idxs[idxs.length - 1] !== n - 1) idxs.push(n - 1);
+
+      const sampledDaily = idxs.map(i => currentDaily[i]);
+      const sampledBars = idxs.map(i => subBars[i]);
+
+      const labels = sampledDaily.map(d => d.date);
+      const stratEquity = sampledDaily.map(d => d.equity);
       
       const soxl0 = subBars[0][1];
-      const bnhEquity = subBars.map(b => (b[1] / soxl0) * capital);
+      const bnhEquity = sampledBars.map(b => (b[1] / soxl0) * capital);
       const tqqq0 = subBars[0][6];
-      const tqqqEquity = subBars.map(b => (b[6] / tqqq0) * capital);
+      const tqqqEquity = sampledBars.map(b => (b[6] / tqqq0) * capital);
 
       // 1. Equity Curve
       const ctxEq = document.getElementById("chartEquity").getContext("2d");
@@ -1303,7 +1323,7 @@ def main():
               borderWidth: 2,
               fill: true,
               pointRadius: 0,
-              tension: 0.1
+              tension: 0
             }},
             {{
               label: "TQQQ 단순보유 ($)",
@@ -1312,7 +1332,7 @@ def main():
               borderWidth: 1.5,
               borderDash: [5, 3],
               pointRadius: 0,
-              tension: 0.1
+              tension: 0
             }},
             {{
               label: "SOXL 단순보유 ($)",
@@ -1321,11 +1341,12 @@ def main():
               borderWidth: 1.5,
               borderDash: [4, 4],
               pointRadius: 0,
-              tension: 0.1
+              tension: 0
             }}
           ]
         }},
         options: {{
+          animation: false,
           responsive: true,
           maintainAspectRatio: false,
           interaction: {{ mode: "index", intersect: false }},
@@ -1353,21 +1374,22 @@ def main():
       const ctxAlloc = document.getElementById("chartAllocation").getContext("2d");
       if (chartAllocInstance) chartAllocInstance.destroy();
 
-      const cashPct = currentDaily.map(d => (d.cash / d.equity) * 100.0);
-      const anchorPct = currentDaily.map(d => ((d.anchorQty * (d.tqqqClose || d.close)) / d.equity) * 100.0);
-      const gridPct = currentDaily.map(d => ((d.totHolding * d.close) / d.equity) * 100.0);
+      const cashPct = sampledDaily.map(d => (d.cash / d.equity) * 100.0);
+      const anchorPct = sampledDaily.map(d => ((d.anchorQty * (d.tqqqClose || d.close)) / d.equity) * 100.0);
+      const gridPct = sampledDaily.map(d => ((d.totHolding * d.close) / d.equity) * 100.0);
 
       chartAllocInstance = new Chart(ctxAlloc, {{
         type: "line",
         data: {{
           labels: labels,
           datasets: [
-            {{ label: "현금 비중 (%)", data: cashPct, borderColor: "#10b981", backgroundColor: "rgba(16, 185, 129, 0.2)", fill: true, pointRadius: 0 }},
-            {{ label: "TQQQ 코어 (%)", data: anchorPct, borderColor: "#0ea5e9", backgroundColor: "rgba(14, 165, 233, 0.2)", fill: true, pointRadius: 0 }},
-            {{ label: "SOXL 그리드 (%)", data: gridPct, borderColor: "#ec4899", backgroundColor: "rgba(236, 72, 153, 0.2)", fill: true, pointRadius: 0 }}
+            {{ label: "현금 비중 (%)", data: cashPct, borderColor: "#10b981", backgroundColor: "rgba(16, 185, 129, 0.2)", fill: true, pointRadius: 0, tension: 0 }},
+            {{ label: "TQQQ 코어 (%)", data: anchorPct, borderColor: "#0ea5e9", backgroundColor: "rgba(14, 165, 233, 0.2)", fill: true, pointRadius: 0, tension: 0 }},
+            {{ label: "SOXL 그리드 (%)", data: gridPct, borderColor: "#ec4899", backgroundColor: "rgba(236, 72, 153, 0.2)", fill: true, pointRadius: 0, tension: 0 }}
           ]
         }},
         options: {{
+          animation: false,
           responsive: true,
           maintainAspectRatio: false,
           interaction: {{ mode: "index", intersect: false }},
@@ -1406,93 +1428,122 @@ def main():
       return `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-pink-100 text-pink-800 border border-pink-200">${{type}}</span>`;
     }}
 
+    function loadMoreFooterRow(tabIdx, shown, total, colspan) {{
+      if (shown >= total) return "";
+      return `
+        <tr class="bg-pink-50/60">
+          <td colspan="${{colspan}}" class="py-3 px-4 text-center">
+            <span class="text-[11px] text-amber-800/80 mr-3">표시 중: <b>${{shown.toLocaleString()}}</b> / ${{total.toLocaleString()}}행</span>
+            <button type="button" onclick="loadMoreRows(${{tabIdx}}, false)" class="px-3 py-1 rounded-full text-[11px] font-bold bg-pink-500 text-white hover:bg-pink-600 transition mr-2">+ ${{Math.min(TABLE_STEP, total - shown).toLocaleString()}}행 더 보기</button>
+            <button type="button" onclick="loadMoreRows(${{tabIdx}}, true)" class="px-3 py-1 rounded-full text-[11px] font-bold bg-white text-pink-600 border border-pink-200 hover:bg-pink-50 transition">전체 보기</button>
+          </td>
+        </tr>
+      `;
+    }}
+
     function renderTables() {{
+      tableLimits[1] = DEFAULT_TABLE_LIMIT;
+      tableLimits[2] = DEFAULT_TABLE_LIMIT;
+      tableLimits[3] = DEFAULT_TABLE_LIMIT;
+      const assetFilter = document.getElementById("inTableAssetFilter")?.value || "ALL";
+      const matchAsset = (t) => assetFilter === "ALL" || t.type === assetFilter;
+      document.getElementById("countSellTrades").textContent = currentTrades.filter(t => t.side === "SELL" && matchAsset(t)).length.toLocaleString();
+      document.getElementById("countAllTrades").textContent = currentTrades.filter(matchAsset).length.toLocaleString();
+      renderActiveTable();
+    }}
+
+    function renderActiveTable() {{
       const assetFilter = document.getElementById("inTableAssetFilter")?.value || "ALL";
       const matchAsset = (t) => assetFilter === "ALL" || t.type === assetFilter;
 
-      // 1. Sell Trades Table
-      let sellTrades = currentTrades.filter(t => t.side === "SELL" && matchAsset(t));
-      if (sortNewestFirst) sellTrades = [...sellTrades].reverse();
-      document.getElementById("countSellTrades").textContent = sellTrades.length;
-      const tbodySell = document.getElementById("tbodySellTrades");
-      tbodySell.innerHTML = sellTrades.map((t, idx) => {{
-        const isWin = t.pnl >= 0;
-        const rowNo = sortNewestFirst ? sellTrades.length - idx : idx + 1;
-        return `
-          <tr class="hover:bg-pink-50/50 transition">
-            <td class="py-2 px-3 text-amber-800/60">${{rowNo}}</td>
-            <td class="py-2 px-3 text-[#4a3728] whitespace-nowrap">${{t.date}}</td>
-            <td class="py-2 px-3 whitespace-nowrap">${{posBadgeHtml(t.type, t.reason)}}</td>
-            <td class="py-2 px-3 text-right font-medium">${{t.qty}}주</td>
-            <td class="py-2 px-3 text-right text-[#6b5344]">$${{t.costBasis.toFixed(2)}}</td>
-            <td class="py-2 px-3 text-right text-[#4a3728]">$${{t.price.toFixed(2)}}</td>
-            <td class="py-2 px-3 text-right font-bold ${{isWin ? 'text-emerald-700' : 'text-rose-600'}}">${{isWin ? '+' : ''}}$${{t.pnl.toFixed(2)}}</td>
-            <td class="py-2 px-3 text-right font-bold ${{isWin ? 'text-emerald-700' : 'text-rose-600'}}">${{isWin ? '+' : ''}}$${{t.retPct.toFixed(1)}}%</td>
-            <td class="py-2 px-3 text-right text-[#6b5344]">$${{Math.round(t.cumPnL).toLocaleString()}}</td>
-            <td class="py-2 px-3 text-amber-800/70 text-[11px]">${{t.reason}}</td>
-          </tr>
-        `;
-      }}).join("");
-
-      // 2. All Trades Table
-      let allTrades = currentTrades.filter(matchAsset);
-      if (sortNewestFirst) allTrades = [...allTrades].reverse();
-      document.getElementById("countAllTrades").textContent = allTrades.length;
-      const tbodyAll = document.getElementById("tbodyAllTrades");
-      tbodyAll.innerHTML = allTrades.map((t, idx) => {{
-        const isBuy = t.side === "BUY";
-        const rowNo = sortNewestFirst ? allTrades.length - idx : idx + 1;
-        return `
-          <tr class="hover:bg-pink-50/50 transition">
-            <td class="py-2 px-3 text-amber-800/60">${{rowNo}}</td>
-            <td class="py-2 px-3 text-[#4a3728] whitespace-nowrap">${{t.date}}</td>
-            <td class="py-2 px-3 whitespace-nowrap">${{posBadgeHtml(t.type)}}</td>
-            <td class="py-2 px-3"><span class="font-bold ${{isBuy ? 'text-sky-700' : 'text-pink-600'}}">${{isBuy ? '매수' : '매도'}}</span></td>
-            <td class="py-2 px-3 text-right font-medium">${{t.qty}}주</td>
-            <td class="py-2 px-3 text-right text-[#4a3728]">$${{t.price.toFixed(2)}}</td>
-            <td class="py-2 px-3 text-right text-[#6b5344]">$${{Math.round(t.qty * t.price).toLocaleString()}}</td>
-            <td class="py-2 px-3 text-amber-800/70 text-[11px]">${{t.reason}}</td>
-          </tr>
-        `;
-      }}).join("");
-
-      // 3. Daily Ledger Table
-      const cashDeltaMap = new Map();
-      for (let idx = 0; idx < currentDaily.length; idx++) {{
-        const prevCash = idx > 0 ? currentDaily[idx - 1].cash : currentCapital;
-        cashDeltaMap.set(currentDaily[idx].date, currentDaily[idx].cash - prevCash);
+      if (currentActiveTab === 1) {{
+        let sellTrades = currentTrades.filter(t => t.side === "SELL" && matchAsset(t));
+        const total = sellTrades.length;
+        if (sortNewestFirst) sellTrades = [...sellTrades].reverse();
+        const limit = tableLimits[1] || DEFAULT_TABLE_LIMIT;
+        const slice = sellTrades.slice(0, limit);
+        const tbodySell = document.getElementById("tbodySellTrades");
+        tbodySell.innerHTML = slice.map((t, idx) => {{
+          const isWin = t.pnl >= 0;
+          const rowNo = sortNewestFirst ? total - idx : idx + 1;
+          return `
+            <tr class="hover:bg-pink-50/50 transition">
+              <td class="py-2 px-3 text-amber-800/60">${{rowNo}}</td>
+              <td class="py-2 px-3 text-[#4a3728] whitespace-nowrap">${{t.date}}</td>
+              <td class="py-2 px-3 whitespace-nowrap">${{posBadgeHtml(t.type, t.reason)}}</td>
+              <td class="py-2 px-3 text-right font-medium">${{t.qty}}주</td>
+              <td class="py-2 px-3 text-right text-[#6b5344]">$${{t.costBasis.toFixed(2)}}</td>
+              <td class="py-2 px-3 text-right text-[#4a3728]">$${{t.price.toFixed(2)}}</td>
+              <td class="py-2 px-3 text-right font-bold ${{isWin ? 'text-emerald-700' : 'text-rose-600'}}">${{isWin ? '+' : ''}}$${{t.pnl.toFixed(2)}}</td>
+              <td class="py-2 px-3 text-right font-bold ${{isWin ? 'text-emerald-700' : 'text-rose-600'}}">${{isWin ? '+' : ''}}$${{t.retPct.toFixed(1)}}%</td>
+              <td class="py-2 px-3 text-right text-[#6b5344]">$${{Math.round(t.cumPnL).toLocaleString()}}</td>
+              <td class="py-2 px-3 text-amber-800/70 text-[11px]">${{t.reason}}</td>
+            </tr>
+          `;
+        }}).join("") + loadMoreFooterRow(1, slice.length, total, 10);
+      }} else if (currentActiveTab === 2) {{
+        let allTrades = currentTrades.filter(matchAsset);
+        const total = allTrades.length;
+        if (sortNewestFirst) allTrades = [...allTrades].reverse();
+        const limit = tableLimits[2] || DEFAULT_TABLE_LIMIT;
+        const slice = allTrades.slice(0, limit);
+        const tbodyAll = document.getElementById("tbodyAllTrades");
+        tbodyAll.innerHTML = slice.map((t, idx) => {{
+          const isBuy = t.side === "BUY";
+          const rowNo = sortNewestFirst ? total - idx : idx + 1;
+          return `
+            <tr class="hover:bg-pink-50/50 transition">
+              <td class="py-2 px-3 text-amber-800/60">${{rowNo}}</td>
+              <td class="py-2 px-3 text-[#4a3728] whitespace-nowrap">${{t.date}}</td>
+              <td class="py-2 px-3 whitespace-nowrap">${{posBadgeHtml(t.type)}}</td>
+              <td class="py-2 px-3"><span class="font-bold ${{isBuy ? 'text-sky-700' : 'text-pink-600'}}">${{isBuy ? '매수' : '매도'}}</span></td>
+              <td class="py-2 px-3 text-right font-medium">${{t.qty}}주</td>
+              <td class="py-2 px-3 text-right text-[#4a3728]">$${{t.price.toFixed(2)}}</td>
+              <td class="py-2 px-3 text-right text-[#6b5344]">$${{Math.round(t.qty * t.price).toLocaleString()}}</td>
+              <td class="py-2 px-3 text-amber-800/70 text-[11px]">${{t.reason}}</td>
+            </tr>
+          `;
+        }}).join("") + loadMoreFooterRow(2, slice.length, total, 8);
+      }} else if (currentActiveTab === 3) {{
+        const cashDeltaMap = new Map();
+        for (let idx = 0; idx < currentDaily.length; idx++) {{
+          const prevCash = idx > 0 ? currentDaily[idx - 1].cash : currentCapital;
+          cashDeltaMap.set(currentDaily[idx].date, currentDaily[idx].cash - prevCash);
+        }}
+        const dailyList = sortNewestFirst ? [...currentDaily].reverse() : currentDaily;
+        const total = dailyList.length;
+        const limit = tableLimits[3] || DEFAULT_TABLE_LIMIT;
+        const slice = dailyList.slice(0, limit);
+        const tbodyDaily = document.getElementById("tbodyDaily");
+        tbodyDaily.innerHTML = slice.map(d => {{
+          const retSign = d.retVsAvg >= 0 ? '+' : '';
+          const cashPctVal = d.equity > 0 ? (d.cash / d.equity) * 100.0 : 0.0;
+          const cDelta = Math.round(cashDeltaMap.get(d.date) || 0);
+          const cDeltaHtml = cDelta === 0
+            ? `<span class="text-[10px] text-amber-800/40 block">-</span>`
+            : `<span class="text-[10px] font-bold block ${{cDelta > 0 ? 'text-emerald-700' : 'text-rose-600'}}">${{cDelta > 0 ? '+' : '-'}}$${{Math.abs(cDelta).toLocaleString()}}</span>`;
+          const cashGuardHtml = d.isBubble
+            ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 whitespace-nowrap">🛡️ ${{cashPctVal.toFixed(1)}}%</span>`
+            : `<span class="text-[#6b5344]">${{cashPctVal.toFixed(1)}}%</span>`;
+          return `
+            <tr class="hover:bg-pink-50/50 transition">
+              <td class="py-2 px-3 text-[#4a3728] whitespace-nowrap">${{d.date}}</td>
+              <td class="py-2 px-3 text-right text-[#4a3728] font-medium">$${{d.close.toFixed(2)}}</td>
+              <td class="py-2 px-3 text-right text-sky-700">${{d.anchorQty}}주</td>
+              <td class="py-2 px-3 text-right text-pink-600">${{d.gridQty}}주</td>
+              <td class="py-2 px-3 text-right font-bold">${{d.totHolding}}주</td>
+              <td class="py-2 px-3 text-right text-[#6b5344]">${{d.totAvg > 0 ? '$' + d.totAvg.toFixed(2) : '-'}}</td>
+              <td class="py-2 px-3 text-right font-bold ${{d.retVsAvg >= 0 ? 'text-emerald-700' : 'text-rose-600'}}">${{d.totAvg > 0 ? retSign + d.retVsAvg.toFixed(1) + '%' : '-'}}</td>
+              <td class="py-2 px-3 text-right text-[#6b5344]">$${{Math.round(d.cash).toLocaleString()}}${{cDeltaHtml}}</td>
+              <td class="py-2 px-3 text-right">${{cashGuardHtml}}</td>
+              <td class="py-2 px-3 text-right font-bold text-[#4a3728]">$${{Math.round(d.equity).toLocaleString()}}</td>
+              <td class="py-2 px-3 text-right text-rose-600">${{d.dd.toFixed(1)}}%</td>
+            </tr>
+          `;
+        }}).join("") + loadMoreFooterRow(3, slice.length, total, 11);
+      }} else if (currentActiveTab === 4) {{
+        buildMonthlyMatrix();
       }}
-      const dailyList = sortNewestFirst ? [...currentDaily].reverse() : currentDaily;
-      const tbodyDaily = document.getElementById("tbodyDaily");
-      tbodyDaily.innerHTML = dailyList.map(d => {{
-        const retSign = d.retVsAvg >= 0 ? '+' : '';
-        const cashPctVal = d.equity > 0 ? (d.cash / d.equity) * 100.0 : 0.0;
-        const cDelta = Math.round(cashDeltaMap.get(d.date) || 0);
-        const cDeltaHtml = cDelta === 0
-          ? `<span class="text-[10px] text-amber-800/40 block">-</span>`
-          : `<span class="text-[10px] font-bold block ${{cDelta > 0 ? 'text-emerald-700' : 'text-rose-600'}}">${{cDelta > 0 ? '+' : '-'}}$${{Math.abs(cDelta).toLocaleString()}}</span>`;
-        const cashGuardHtml = d.isBubble
-          ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 whitespace-nowrap">🛡️ ${{cashPctVal.toFixed(1)}}%</span>`
-          : `<span class="text-[#6b5344]">${{cashPctVal.toFixed(1)}}%</span>`;
-        return `
-          <tr class="hover:bg-pink-50/50 transition">
-            <td class="py-2 px-3 text-[#4a3728] whitespace-nowrap">${{d.date}}</td>
-            <td class="py-2 px-3 text-right text-[#4a3728] font-medium">$${{d.close.toFixed(2)}}</td>
-            <td class="py-2 px-3 text-right text-sky-700">${{d.anchorQty}}주</td>
-            <td class="py-2 px-3 text-right text-pink-600">${{d.gridQty}}주</td>
-            <td class="py-2 px-3 text-right font-bold">${{d.totHolding}}주</td>
-            <td class="py-2 px-3 text-right text-[#6b5344]">${{d.totAvg > 0 ? '$' + d.totAvg.toFixed(2) : '-'}}</td>
-            <td class="py-2 px-3 text-right font-bold ${{d.retVsAvg >= 0 ? 'text-emerald-700' : 'text-rose-600'}}">${{d.totAvg > 0 ? retSign + d.retVsAvg.toFixed(1) + '%' : '-'}}</td>
-            <td class="py-2 px-3 text-right text-[#6b5344]">$${{Math.round(d.cash).toLocaleString()}}${{cDeltaHtml}}</td>
-            <td class="py-2 px-3 text-right">${{cashGuardHtml}}</td>
-            <td class="py-2 px-3 text-right font-bold text-[#4a3728]">$${{Math.round(d.equity).toLocaleString()}}</td>
-            <td class="py-2 px-3 text-right text-rose-600">${{d.dd.toFixed(1)}}%</td>
-          </tr>
-        `;
-      }}).join("");
-
-      // 4. Monthly Matrix Table
-      buildMonthlyMatrix();
     }}
 
     function buildMonthlyMatrix() {{
