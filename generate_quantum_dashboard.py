@@ -130,11 +130,6 @@ def main():
         </div>
       </div>
       <div class="flex items-center gap-2 text-xs shrink-0">
-        <button type="button" onclick="openJournalTab()" class="flex items-center gap-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-2xl border-2 border-emerald-200 transition cursor-pointer">
-          <span>📓</span>
-          <span class="sm:hidden">매매일지</span>
-          <span class="hidden sm:inline">실전 매매일지</span>
-        </button>
         <a href="orders.html" class="flex items-center gap-1.5 bg-sky-100 hover:bg-sky-200 text-sky-800 font-bold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-2xl border-2 border-sky-200 transition">
           <span>📋</span>
           <span class="sm:hidden">주문표</span>
@@ -164,7 +159,7 @@ def main():
           <button class="btn-preset px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs" onclick="setPreset('2022-01-01', '2022-12-31', this)">2022 폭락</button>
           <button class="btn-preset px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs" onclick="setPreset('2020-01-01', 'latest', this)">최근 7년</button>
           <button class="btn-preset px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs" onclick="setPreset('2010-03-11', 'latest', this)">16년 전체</button>
-          <button type="button" id="btnPresetJW" class="btn-preset px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100" onclick="applyJwPreset(this)">📓 JW</button>
+          <button type="button" id="btnPresetJW" class="btn-preset px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs" onclick="applyJwPreset(this)">JW</button>
         </div>
 
         <!-- Custom Date Range & Capital Inputs -->
@@ -303,9 +298,6 @@ def main():
           </button>
           <button id="tabBtn4" class="tab-btn pb-2 font-semibold text-[#6b5344] hover:text-pink-600 transition" onclick="switchTab(4)">
             🗓️ 월별 성과 요약
-          </button>
-          <button id="tabBtn5" class="tab-btn pb-2 font-semibold text-emerald-700 hover:text-emerald-800 transition" onclick="switchTab(5)">
-            📓 실전 매매일지
           </button>
         </div>
 
@@ -496,7 +488,7 @@ def main():
 
     function switchTab(idx) {{
       currentActiveTab = idx;
-      for (let i = 1; i <= 5; i++) {{
+      for (let i = 1; i <= 4; i++) {{
         document.getElementById(`tabBtn${{i}}`).classList.remove("active");
         document.getElementById(`tabBtn${{i}}`).classList.add("text-[#6b5344]");
         document.getElementById(`tabContent${{i}}`).classList.add("hidden");
@@ -504,11 +496,7 @@ def main():
       document.getElementById(`tabBtn${{idx}}`).classList.add("active");
       document.getElementById(`tabBtn${{idx}}`).classList.remove("text-[#6b5344]");
       document.getElementById(`tabContent${{idx}}`).classList.remove("hidden");
-      if (idx === 5) {{
-        loadDeployedJournal(false);
-      }} else {{
-        renderActiveTable();
-      }}
+      renderActiveTable();
     }}
 
     let journalLoadedOnce = false;
