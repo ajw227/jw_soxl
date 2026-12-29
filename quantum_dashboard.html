@@ -360,19 +360,19 @@
         </table>
       </div>
 
-      <!-- Tab Content 5: Local Real Journal CSV Viewer -->
+      <!-- Tab Content 5: Real Journal CSV Viewer -->
       <div id="tabContent5" class="tab-content hidden space-y-3">
-        <div id="journalDropZone" class="rounded-2xl border-2 border-dashed border-emerald-200 bg-emerald-50/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition">
+        <div id="journalDropZone" class="rounded-2xl border-2 border-emerald-200 bg-emerald-50/50 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition">
           <div class="space-y-0.5">
-            <div class="text-xs font-extrabold text-emerald-900">🔒 내 기기 전용 로컬 CSV 뷰어 (외부 전송·공개 노출 없음)</div>
-            <div class="text-[11px] text-emerald-800/75"><code>integrations/meritz/journal.csv</code> 파일을 선택하거나 여기로 드래그하세요.</div>
+            <div class="text-xs font-extrabold text-emerald-900">📓 실전 매매일지 (메리츠 Open API 연동)</div>
+            <div id="journalMeta" class="text-[11px] text-emerald-800/75"><code>journal.csv</code>를 자동으로 불러옵니다.</div>
           </div>
           <div class="flex items-center gap-2 shrink-0">
-            <label class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer shadow-sm transition">
-              📂 journal.csv 선택
+            <button type="button" onclick="loadDeployedJournal(true)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer shadow-sm transition">🔄 새로고침</button>
+            <label class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold cursor-pointer">
+              📂 파일 선택
               <input id="inJournalFile" type="file" accept=".csv,text/csv" class="hidden" onchange="handleJournalFile(event)">
             </label>
-            <button type="button" onclick="clearJournalView()" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold cursor-pointer">초기화</button>
           </div>
         </div>
         <div id="journalSummary" class="hidden grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs font-mono"></div>
@@ -453,12 +453,33 @@
       document.getElementById(`tabBtn${idx}`).classList.remove("text-[#6b5344]");
       document.getElementById(`tabContent${idx}`).classList.remove("hidden");
       if (idx === 5) {
-        try {
-          const cached = localStorage.getItem("JW_JOURNAL_CSV_CACHE");
-          if (cached) renderJournalCsv(cached);
-        } catch (e) {}
+        loadDeployedJournal(false);
       } else {
         renderActiveTable();
+      }
+    }
+
+    let journalLoadedOnce = false;
+    async function loadDeployedJournal(force) {
+      if (journalLoadedOnce && !force) return;
+      const meta = document.getElementById("journalMeta");
+      try {
+        const res = await fetch(`journal.csv?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const text = await res.text();
+        journalLoadedOnce = true;
+        renderJournalCsv(text);
+        if (meta) meta.textContent = "배포된 journal.csv 자동 로드 완료";
+      } catch (e) {
+        try {
+          const cached = localStorage.getItem("JW_JOURNAL_CSV_CACHE");
+          if (cached) {
+            renderJournalCsv(cached);
+            if (meta) meta.textContent = "로컬 캐시 표시 중 (journal.csv 자동 로드 실패)";
+            return;
+          }
+        } catch (_) {}
+        if (meta) meta.textContent = "journal.csv 자동 로드 실패 — 파일 선택으로 열어주세요.";
       }
     }
 
