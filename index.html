@@ -623,20 +623,21 @@
         cashAfterSellVal = cashAfterBuyVal + (buyQty1 * close * 1.10);
 
         if (buyQty1 > 0) {
+          const buyLoc1 = (close * 1.15).toFixed(2);
           orders.push({
             type: "BUY",
             side: "BUY",
             orderType: "LOC",
             rawQty: buyQty1,
-            rawPrice: close.toFixed(2),
+            rawPrice: buyLoc1,
             badge: "신규 1회차 LOC",
             badgeColor: "bg-sky-100 text-sky-800 border-sky-200",
             title: "첫 진입 LOC 매수",
-            priceStr: `$${close.toFixed(2)} 이하`,
+            priceStr: `$${buyLoc1} 이하 (또는 MOC)`,
             qtyStr: `${buyQty1.toLocaleString()} 주`,
             amountStr: `$${Math.round(buyCost1).toLocaleString()}`,
-            reason: `1회차 배정액($${Math.round(unitBudget).toLocaleString()}) 범위 내 신규 진입`,
-            copyText: `[SOXL 매수 LOC] $${close.toFixed(2)} / ${buyQty1}주`
+            reason: `1회차 배정액($${Math.round(unitBudget).toLocaleString()}) 범위 내 무조건 종가 진입 (+15% 상한 LOC)`,
+            copyText: `[SOXL 매수 LOC] $${buyLoc1} 이하 / ${buyQty1}주`
           });
         }
       } else {
