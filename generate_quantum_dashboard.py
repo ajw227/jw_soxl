@@ -164,7 +164,7 @@ def main():
           <button class="btn-preset px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs" onclick="setPreset('2022-01-01', '2022-12-31', this)">2022 폭락</button>
           <button class="btn-preset px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs" onclick="setPreset('2020-01-01', 'latest', this)">최근 7년</button>
           <button class="btn-preset px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs" onclick="setPreset('2010-03-11', 'latest', this)">16년 전체</button>
-          <button type="button" id="btnPresetJW" class="btn-preset px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100" onclick="openJournalTab(this)">📓 JW</button>
+          <button type="button" id="btnPresetJW" class="btn-preset px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100" onclick="applyJwPreset(this)">📓 JW</button>
         </div>
 
         <!-- Custom Date Range & Capital Inputs -->
@@ -480,6 +480,7 @@ def main():
     }});
 
     function setPreset(start, end, btn) {{
+      jwModeActive = false;
       document.querySelectorAll(".btn-preset").forEach(b => b.classList.remove("active"));
       if (btn) btn.classList.add("active");
 
@@ -511,6 +512,32 @@ def main():
     }}
 
     let journalLoadedOnce = false;
+    let currentJournalRows = [];
+    let jwModeActive = false;
+
+    async function applyJwPreset(btn) {{
+      document.querySelectorAll(".btn-preset").forEach(b => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      jwModeActive = true;
+      await loadDeployedJournal(true);
+      if (!currentJournalRows.length) return;
+
+      const latestBar = ALL_BARS[ALL_BARS.length - 1][0];
+      const earliestBar = ALL_BARS[0][0];
+      const jStart = currentJournalRows[0]["일자"];
+      const jEnd = currentJournalRows[currentJournalRows.length - 1]["일자"];
+      const jCap = Math.round(parseFloat(currentJournalRows[0]["총평가($)"]) || 10000);
+
+      let effStart = jStart > latestBar ? latestBar : (jStart < earliestBar ? earliestBar : jStart);
+      let effEnd = jEnd > latestBar ? latestBar : jEnd;
+      if (effStart > effEnd) effStart = effEnd;
+
+      document.getElementById("inStartDate").value = effStart;
+      document.getElementById("inEndDate").value = effEnd;
+      document.getElementById("inCapital").value = jCap;
+      applyFilters();
+    }}
+
     async function loadDeployedJournal(force) {{
       if (journalLoadedOnce && !force) return;
       const meta = document.getElementById("journalMeta");
@@ -575,6 +602,7 @@ def main():
         return obj;
       }}).filter(r => r["일자"]);
       rows.sort((a, b) => a["일자"].localeCompare(b["일자"]));
+      currentJournalRows = rows;
 
       const sumEl = document.getElementById("journalSummary");
       const tbody = document.getElementById("tbodyJournal");
@@ -1500,6 +1528,9 @@ def main():
 
       const labels = sampledDaily.map(d => d.date);
       const stratEquity = sampledDaily.map(d => d.equity);
+      const jMap = new Map(currentJournalRows.map(r => [r["일자"], parseFloat(r["총평가($)"]) || null]));
+      const jEquity = labels.map(dt => jMap.has(dt) ? jMap.get(dt) : null);
+      const hasRealOverlay = jwModeActive && currentJournalRows.length > 0;
       
       const soxl0 = subBars[0][1];
       const bnhEquity = sampledBars.map(b => (b[1] / soxl0) * capital);
@@ -1542,7 +1573,17 @@ def main():
               borderDash: [4, 4],
               pointRadius: 0,
               tension: 0
-            }}
+            }},
+            ...(hasRealOverlay ? [{{
+              label: "JW 실전 계좌 ($)",
+              data: jEquity,
+              borderColor: "#10b981",
+              backgroundColor: "#10b981",
+              borderWidth: 2.5,
+              pointRadius: 3,
+              spanGaps: true,
+              tension: 0
+            }}] : [])
           ]
         }},
         options: {{
