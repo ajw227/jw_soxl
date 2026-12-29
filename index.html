@@ -138,23 +138,16 @@
             <span class="text-xs font-extrabold text-pink-800 flex items-center gap-1.5"><span>📈</span> <span>SOXL</span></span>
             <span id="priceDiffSpan" class="text-[11px] text-rose-600 font-mono font-semibold">평단 대비 -36.02%</span>
           </div>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
+          <div class="grid grid-cols-3 gap-2 sm:gap-3">
             <div class="space-y-1">
-              <label for="inQty" class="block text-[11px] font-bold text-[#6b5344]">그리드 수량</label>
+              <label for="inQty" class="block text-[11px] font-bold text-[#6b5344]">보유 수량</label>
               <div class="relative">
                 <input type="number" inputmode="numeric" id="inQty" value="971" step="1" min="0" class="field-input w-full rounded-xl pl-2.5 pr-7 py-2 text-xs sm:text-sm font-mono font-bold">
                 <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-amber-800/60 text-[11px] font-bold">주</span>
               </div>
             </div>
             <div class="space-y-1">
-              <label for="inSoxlCoreQty" class="block text-[11px] font-bold text-indigo-700">코어 수량</label>
-              <div class="relative">
-                <input type="number" inputmode="numeric" id="inSoxlCoreQty" value="0" step="1" min="0" class="field-input w-full rounded-xl pl-2.5 pr-7 py-2 text-xs sm:text-sm font-mono font-bold text-indigo-700 border-indigo-200 bg-white/80">
-                <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-indigo-700/60 text-[11px] font-bold">주</span>
-              </div>
-            </div>
-            <div class="space-y-1">
-              <label for="inAvgPrice" class="block text-[11px] font-bold text-[#6b5344]">그리드 평단</label>
+              <label for="inAvgPrice" class="block text-[11px] font-bold text-[#6b5344]">내 평단가</label>
               <div class="relative">
                 <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-pink-400 font-mono font-bold text-xs">$</span>
                 <input type="number" inputmode="decimal" id="inAvgPrice" value="99.23" step="0.01" min="0" class="field-input w-full rounded-xl pl-6 pr-2 py-2 text-xs sm:text-sm font-mono font-bold">
@@ -343,7 +336,6 @@
       document.getElementById("inCash").value = acc.cash ?? 0;
       document.getElementById("inCashKrw").value = acc.cashKrw ?? 0;
       document.getElementById("inTqqqQty").value = acc.tqqqQty ?? 0;
-      document.getElementById("inSoxlCoreQty").value = acc.sCoreQty ?? 0;
     }
 
     function renderAccountBar() {
@@ -467,8 +459,7 @@
       let tqqqQty = parseInt(document.getElementById("inTqqqQty").value, 10);
       if (isNaN(tqqqQty) || tqqqQty < 0) tqqqQty = 0;
 
-      let sCoreQty = parseInt(document.getElementById("inSoxlCoreQty").value, 10);
-      if (isNaN(sCoreQty) || sCoreQty < 0) sCoreQty = 0;
+      const totalSoxlQty = qty;
 
       let tqqqPrice = parseFloat(document.getElementById("inTqqqPrice").value);
       if (isNaN(tqqqPrice) || tqqqPrice < 0) tqqqPrice = 0;
@@ -486,12 +477,11 @@
         activeAcc.cash = cashUsd;
         activeAcc.cashKrw = cashKrw;
         activeAcc.tqqqQty = tqqqQty;
-        activeAcc.sCoreQty = sCoreQty;
         saveAccounts();
       }
 
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ qty, sCoreQty, avgPrice, close, sma200, sma50, cash: cashUsd, cashKrw, usdKrw, tqqqQty, tqqqPrice }));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ qty, avgPrice, close, sma200, sma50, cash: cashUsd, cashKrw, usdKrw, tqqqQty, tqqqPrice }));
       } catch (e) {}
 
       // Market Regime Badge (2-day consecutive confirmation matching backtest)
@@ -518,10 +508,10 @@
       priceDiffEl.textContent = avgPrice > 0 ? `평단 대비 ${priceDiff >= 0 ? "+" : ""}${priceDiff.toFixed(2)}%` : "신규 시작 (보유 0주)";
       priceDiffEl.className = `text-[11px] font-mono font-semibold block pl-1 ${avgPrice > 0 ? (priceDiff >= 0 ? "text-emerald-700" : "text-rose-600") : "text-sky-700"}`;
 
-      // Account Equity & Cash (including TQQQ reserve & SOXL momentum core)
-      const sCoreVal = sCoreQty * close;
-      const gridVal = qty * close;
-      const stockVal = gridVal + sCoreVal;
+      // Account Equity & Cash (total SOXL holding auto-split into core & grid below)
+      const stockVal = totalSoxlQty * close;
+      let sCoreQty = 0;
+      let gridVal = stockVal;
       const totalEquity = effectiveCash + stockVal;
       const stockPct = totalEquity > 0 ? (stockVal / totalEquity) * 100 : 0;
       const cashPct = totalEquity > 0 ? (effectiveCash / totalEquity) * 100 : 0;
@@ -571,8 +561,22 @@
         const effParkCap = isBubble ? 0.70 : 0.90;
         const momCore = soxlStronger ? (isBubble ? 0.15 : 0.25) : 0.0;
         let tgtSCoreRatio = momCore;
-        if (sDisp >= 1.50 && sCoreQty > 0) tgtSCoreRatio *= 0.70;
+        if (sDisp >= 1.50 && totalSoxlQty > 0) tgtSCoreRatio *= 0.70;
         const tgtSVal = totalEquity * tgtSCoreRatio;
+        const tgtSCoreQty = close > 0 ? Math.floor(tgtSVal / close) : 0;
+        // Auto-split total SOXL holding: allocate core first during SOXL-led bull, rest is grid
+        sCoreQty = soxlStronger ? Math.min(totalSoxlQty, tgtSCoreQty) : 0;
+        qty = totalSoxlQty - sCoreQty;
+        gridVal = qty * close;
+        const sCoreVal = sCoreQty * close;
+        if (soxlStronger && sCoreQty > 0) {
+          orders.push({
+            type: "WAIT",
+            badge: "SOXL코어 자동 배분",
+            title: `전체 ${totalSoxlQty.toLocaleString()}주 → 코어 ${sCoreQty.toLocaleString()}주 (${(sCoreVal / totalEquity * 100).toFixed(1)}%) · 그리드 ${qty.toLocaleString()}주 자동 분리`,
+            reason: ""
+          });
+        }
         if (tgtSVal > sCoreVal * 1.20 && cash >= close) {
           const diffS = Math.min(tgtSVal - sCoreVal, totalEquity * 0.08);
           const bSCore = Math.floor(diffS / close);
@@ -1239,7 +1243,7 @@
       document.getElementById("btnRenameAccount").addEventListener("click", renameAccount);
       document.getElementById("btnDeleteAccount").addEventListener("click", deleteAccount);
 
-      ["inQty", "inSoxlCoreQty", "inAvgPrice", "inPrice", "inCash", "inCashKrw", "inUsdKrw", "inTqqqQty", "inTqqqPrice", "inSMA200", "inSMA50"].forEach(id => {
+      ["inQty", "inAvgPrice", "inPrice", "inCash", "inCashKrw", "inUsdKrw", "inTqqqQty", "inTqqqPrice", "inSMA200", "inSMA50"].forEach(id => {
         document.getElementById(id).addEventListener("input", () => {
           calculateOrders(id === "inPrice");
         });
