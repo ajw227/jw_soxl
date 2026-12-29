@@ -863,14 +863,13 @@
 
           // Dynamic Buy (전반전: 평단 50% + 별률 50%, 후반전: 별률 100%)
           const dynUnit = Math.min(availGridCash, Math.max(unitBudget, availGridCash / Math.max(1.0, remT)));
-          const locCap = +(close * 1.10).toFixed(2);
           const starBuyLim = Math.max(0.01, +(priceStar - 0.01).toFixed(2));
           let addedBuy = false;
 
           if (T < gridSplit / 2.0) {
             const half = dynUnit / 2.0;
-            const locAvgPx = Math.min(+(effectiveAvg).toFixed(2), locCap, starBuyLim);
-            const locStarPx = Math.min(starBuyLim, locCap);
+            const locAvgPx = Math.min(+(effectiveAvg).toFixed(2), starBuyLim);
+            const locStarPx = starBuyLim;
             const b1 = locAvgPx > 0 ? Math.floor(half / Math.max(close, locAvgPx)) : 0;
             const b2 = locStarPx > 0 ? Math.floor(half / Math.max(close, locStarPx)) : 0;
 
@@ -940,7 +939,7 @@
               }
             }
           } else {
-            const locStarPx = Math.min(starBuyLim, locCap);
+            const locStarPx = starBuyLim;
             const buyQty = locStarPx > 0 ? Math.floor(dynUnit / Math.max(close, locStarPx)) : 0;
             if (buyQty > 0) {
               const buyCost = buyQty * locStarPx;
