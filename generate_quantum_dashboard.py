@@ -1692,14 +1692,44 @@ def main():
       `;
     }}
 
+    function parseRealExecutionsFromJournal() {{
+      const out = [];
+      for (const r of currentJournalRows) {{
+        const raw = String(r["당일_체결내역"] || "");
+        if (!raw || raw === "체결없음") continue;
+        const yr = String(r["일자"] || "").slice(0, 4) || "2026";
+        for (const part of raw.split("/")) {{
+          const m = part.trim().match(/\[(\d{{2}}-\d{{2}})\]\s+(\S+)\s+(매수|매도)\s+(\d+)주@\$([\d.]+)/);
+          if (!m) continue;
+          out.push({{
+            date: `${{yr}}-${{m[1]}}`,
+            type: m[2].toUpperCase(),
+            side: m[3] === "매수" ? "BUY" : "SELL",
+            qty: parseInt(m[4], 10),
+            price: parseFloat(m[5]),
+            reason: "메리츠 실전 체결 (journal.csv)"
+          }});
+        }}
+      }}
+      return out;
+    }}
+
     function renderTables() {{
       tableLimits[1] = DEFAULT_TABLE_LIMIT;
       tableLimits[2] = DEFAULT_TABLE_LIMIT;
       tableLimits[3] = DEFAULT_TABLE_LIMIT;
       const assetFilter = document.getElementById("inTableAssetFilter")?.value || "ALL";
       const matchAsset = (t) => assetFilter === "ALL" || t.type === assetFilter;
-      document.getElementById("countSellTrades").textContent = currentTrades.filter(t => t.side === "SELL" && matchAsset(t)).length.toLocaleString();
-      document.getElementById("countAllTrades").textContent = currentTrades.filter(matchAsset).length.toLocaleString();
+      if (jwModeActive && currentJournalRows.length > 0) {{
+        const realAll = parseRealExecutionsFromJournal().filter(matchAsset);
+        document.getElementById("countSellTrades").textContent = realAll.filter(t => t.side === "SELL").length.toLocaleString();
+        document.getElementById("countAllTrades").textContent = realAll.length.toLocaleString();
+        const cntD = document.getElementById("countDailyRows");
+        if (cntD) cntD.textContent = currentJournalRows.length.toLocaleString();
+      }} else {{
+        document.getElementById("countSellTrades").textContent = currentTrades.filter(t => t.side === "SELL" && matchAsset(t)).length.toLocaleString();
+        document.getElementById("countAllTrades").textContent = currentTrades.filter(matchAsset).length.toLocaleString();
+      }}
       renderActiveTable();
     }}
 
@@ -1733,7 +1763,9 @@ def main():
           `;
         }}).join("") + loadMoreFooterRow(1, slice.length, total, 10);
       }} else if (currentActiveTab === 2) {{
-        let allTrades = currentTrades.filter(matchAsset);
+        let allTrades = (jwModeActive && currentJournalRows.length > 0)
+          ? parseRealExecutionsFromJournal().filter(matchAsset)
+          : currentTrades.filter(matchAsset);
         const total = allTrades.length;
         if (sortNewestFirst) allTrades = [...allTrades].reverse();
         const limit = tableLimits[2] || DEFAULT_TABLE_LIMIT;
@@ -1756,6 +1788,46 @@ def main():
           `;
         }}).join("") + loadMoreFooterRow(2, slice.length, total, 8);
       }} else if (currentActiveTab === 3) {{
+        if (jwModeActive && currentJournalRows.length > 0) {{
+          const jRows = sortNewestFirst ? [...currentJournalRows].reverse() : currentJournalRows;
+          const jDelta = new Map();
+          for (let idx = 0; idx < currentJournalRows.length; idx++) {{
+            const cNow = parseFloat(currentJournalRows[idx]["USD_추정잔고"]) || 0;
+            const cPrev = idx > 0 ? (parseFloat(currentJournalRows[idx - 1]["USD_추정잔고"]) || 0) : cNow;
+            jDelta.set(currentJournalRows[idx]["일자"], cNow - cPrev);
+          }}
+          document.getElementById("tbodyDaily").innerHTML = jRows.map(r => {{
+            const sQty = parseInt(r["SOXL_수량"] || 0, 10);
+            const sAvg = parseFloat(r["SOXL_평단"] || 0);
+            const sPrc = parseFloat(r["SOXL_현재가"] || 0);
+            const tQty = parseInt(r["TQQQ_수량"] || 0, 10);
+            const cash = parseFloat(r["USD_추정잔고"] || 0);
+            const eq = parseFloat(r["총평가($)"] || 0);
+            const retVsAvg = sAvg > 0 && sPrc > 0 ? ((sPrc - sAvg) / sAvg) * 100 : 0;
+            const retSign = retVsAvg >= 0 ? '+' : '';
+            const cashPctVal = eq > 0 ? (cash / eq) * 100 : 0;
+            const cd = Math.round(jDelta.get(r["일자"]) || 0);
+            const cdHtml = cd === 0
+              ? `<span class="text-[10px] text-amber-800/40 block">-</span>`
+              : `<span class="text-[10px] font-bold block ${{cd > 0 ? 'text-emerald-700' : 'text-rose-600'}}">${{cd > 0 ? '+' : '-'}}$${{Math.abs(cd).toLocaleString()}}</span>`;
+            return `
+              <tr class="hover:bg-emerald-50/40 transition">
+                <td class="py-2 px-3 text-[#4a3728] whitespace-nowrap">${{r["일자"]}} <span class="text-[9px] px-1 rounded bg-emerald-100 text-emerald-700 font-bold">실전</span></td>
+                <td class="py-2 px-3 text-right text-[#4a3728] font-medium">$${{sPrc.toFixed(2)}}</td>
+                <td class="py-2 px-3 text-right text-sky-700">${{tQty}}주</td>
+                <td class="py-2 px-3 text-right text-pink-600">${{sQty}}주</td>
+                <td class="py-2 px-3 text-right font-bold">${{sQty}}주</td>
+                <td class="py-2 px-3 text-right text-[#6b5344]">${{sAvg > 0 ? '$' + sAvg.toFixed(2) : '-'}}</td>
+                <td class="py-2 px-3 text-right font-bold ${{retVsAvg >= 0 ? 'text-emerald-700' : 'text-rose-600'}}">${{sAvg > 0 ? retSign + retVsAvg.toFixed(1) + '%' : '-'}}</td>
+                <td class="py-2 px-3 text-right text-[#6b5344]">$${{Math.round(cash).toLocaleString()}}${{cdHtml}}</td>
+                <td class="py-2 px-3 text-right text-[#6b5344]">${{cashPctVal.toFixed(1)}}%</td>
+                <td class="py-2 px-3 text-right font-bold text-[#4a3728]">$${{Math.round(eq).toLocaleString()}}</td>
+                <td class="py-2 px-3 text-right text-amber-800/60">0.0%</td>
+              </tr>
+            `;
+          }}).join("");
+          return;
+        }}
         const cashDeltaMap = new Map();
         for (let idx = 0; idx < currentDaily.length; idx++) {{
           const prevCash = idx > 0 ? currentDaily[idx - 1].cash : currentCapital;
