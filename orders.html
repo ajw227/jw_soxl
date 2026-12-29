@@ -572,7 +572,7 @@
         const tgtTqqqVal = totalEquity * tgtTqqqRatio;
         const diffVal = tgtTqqqVal - tqqqVal;
         const maxTqqqBuyCash = Math.max(0, cash - totalEquity * 0.10);
-        if ((tqqqQty === 0 ? tgtTqqqVal >= tqqqPrice : diffVal > totalEquity * 0.05) && maxTqqqBuyCash >= tqqqPrice) {
+        if ((tqqqQty === 0 ? tgtTqqqVal >= tqqqPrice : tgtTqqqVal > tqqqVal * 1.10) && maxTqqqBuyCash >= tqqqPrice) {
           const bTqqq = Math.floor(Math.min(diffVal, maxTqqqBuyCash, totalEquity * 0.07) / tqqqPrice);
           if (bTqqq > 0) {
             const tBuyLoc = (tqqqPrice * 1.15).toFixed(2);
@@ -590,7 +590,7 @@
         } else {
           const effTgtTqqqVal = (tBear && tDisp < 0.75) ? Math.max(tgtTqqqVal, totalEquity * 0.15) : tgtTqqqVal;
           const effSellDiff = tqqqVal - effTgtTqqqVal;
-          if (effSellDiff > totalEquity * 0.05 && tqqqQty > 0) {
+          if (effTgtTqqqVal < tqqqVal * 0.90 && tqqqQty > 0) {
             const sTqqq = Math.min(tqqqQty, Math.max(1, Math.floor(Math.min(effSellDiff / tqqqPrice, tqqqQty * 0.40))));
             const tSellLoc = Math.max(0.01, tqqqPrice * 0.85).toFixed(2);
             const effPct = (effTgtTqqqVal / totalEquity * 100).toFixed(0);
