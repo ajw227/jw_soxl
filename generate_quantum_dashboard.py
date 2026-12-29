@@ -164,6 +164,7 @@ def main():
           <button class="btn-preset px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs" onclick="setPreset('2022-01-01', '2022-12-31', this)">2022 폭락</button>
           <button class="btn-preset px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs" onclick="setPreset('2020-01-01', 'latest', this)">최근 7년</button>
           <button class="btn-preset px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs" onclick="setPreset('2010-03-11', 'latest', this)">16년 전체</button>
+          <button type="button" id="btnPresetJW" class="btn-preset px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100" onclick="openJournalTab(this)">📓 JW</button>
         </div>
 
         <!-- Custom Date Range & Capital Inputs -->
@@ -533,7 +534,11 @@ def main():
       }}
     }}
 
-    function openJournalTab() {{
+    function openJournalTab(btn) {{
+      if (btn) {{
+        document.querySelectorAll(".btn-preset").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+      }}
       switchTab(5);
       const el = document.getElementById("tabBtn5");
       if (el) el.scrollIntoView({{ behavior: "smooth", block: "center" }});
