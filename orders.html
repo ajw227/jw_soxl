@@ -138,16 +138,23 @@
             <span class="text-xs font-extrabold text-pink-800 flex items-center gap-1.5"><span>📈</span> <span>SOXL</span></span>
             <span id="priceDiffSpan" class="text-[11px] text-rose-600 font-mono font-semibold">평단 대비 -36.02%</span>
           </div>
-          <div class="grid grid-cols-3 gap-2 sm:gap-3">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
             <div class="space-y-1">
-              <label for="inQty" class="block text-[11px] font-bold text-[#6b5344]">보유 수량</label>
+              <label for="inQty" class="block text-[11px] font-bold text-[#6b5344]">그리드 수량</label>
               <div class="relative">
                 <input type="number" inputmode="numeric" id="inQty" value="971" step="1" min="0" class="field-input w-full rounded-xl pl-2.5 pr-7 py-2 text-xs sm:text-sm font-mono font-bold">
                 <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-amber-800/60 text-[11px] font-bold">주</span>
               </div>
             </div>
             <div class="space-y-1">
-              <label for="inAvgPrice" class="block text-[11px] font-bold text-[#6b5344]">내 평단가</label>
+              <label for="inSoxlCoreQty" class="block text-[11px] font-bold text-indigo-700">코어 수량</label>
+              <div class="relative">
+                <input type="number" inputmode="numeric" id="inSoxlCoreQty" value="0" step="1" min="0" class="field-input w-full rounded-xl pl-2.5 pr-7 py-2 text-xs sm:text-sm font-mono font-bold text-indigo-700 border-indigo-200 bg-white/80">
+                <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-indigo-700/60 text-[11px] font-bold">주</span>
+              </div>
+            </div>
+            <div class="space-y-1">
+              <label for="inAvgPrice" class="block text-[11px] font-bold text-[#6b5344]">그리드 평단</label>
               <div class="relative">
                 <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-pink-400 font-mono font-bold text-xs">$</span>
                 <input type="number" inputmode="decimal" id="inAvgPrice" value="99.23" step="0.01" min="0" class="field-input w-full rounded-xl pl-6 pr-2 py-2 text-xs sm:text-sm font-mono font-bold">
@@ -336,6 +343,7 @@
       document.getElementById("inCash").value = acc.cash ?? 0;
       document.getElementById("inCashKrw").value = acc.cashKrw ?? 0;
       document.getElementById("inTqqqQty").value = acc.tqqqQty ?? 0;
+      document.getElementById("inSoxlCoreQty").value = acc.sCoreQty ?? 0;
     }
 
     function renderAccountBar() {
@@ -459,6 +467,9 @@
       let tqqqQty = parseInt(document.getElementById("inTqqqQty").value, 10);
       if (isNaN(tqqqQty) || tqqqQty < 0) tqqqQty = 0;
 
+      let sCoreQty = parseInt(document.getElementById("inSoxlCoreQty").value, 10);
+      if (isNaN(sCoreQty) || sCoreQty < 0) sCoreQty = 0;
+
       let tqqqPrice = parseFloat(document.getElementById("inTqqqPrice").value);
       if (isNaN(tqqqPrice) || tqqqPrice < 0) tqqqPrice = 0;
 
@@ -475,11 +486,12 @@
         activeAcc.cash = cashUsd;
         activeAcc.cashKrw = cashKrw;
         activeAcc.tqqqQty = tqqqQty;
+        activeAcc.sCoreQty = sCoreQty;
         saveAccounts();
       }
 
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ qty, avgPrice, close, sma200, sma50, cash: cashUsd, cashKrw, usdKrw, tqqqQty, tqqqPrice }));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ qty, sCoreQty, avgPrice, close, sma200, sma50, cash: cashUsd, cashKrw, usdKrw, tqqqQty, tqqqPrice }));
       } catch (e) {}
 
       // Market Regime Badge (2-day consecutive confirmation matching backtest)
@@ -506,8 +518,10 @@
       priceDiffEl.textContent = avgPrice > 0 ? `평단 대비 ${priceDiff >= 0 ? "+" : ""}${priceDiff.toFixed(2)}%` : "신규 시작 (보유 0주)";
       priceDiffEl.className = `text-[11px] font-mono font-semibold block pl-1 ${avgPrice > 0 ? (priceDiff >= 0 ? "text-emerald-700" : "text-rose-600") : "text-sky-700"}`;
 
-      // Account Equity & Cash (including TQQQ reserve as future cash)
-      const stockVal = qty * close;
+      // Account Equity & Cash (including TQQQ reserve & SOXL momentum core)
+      const sCoreVal = sCoreQty * close;
+      const gridVal = qty * close;
+      const stockVal = gridVal + sCoreVal;
       const totalEquity = effectiveCash + stockVal;
       const stockPct = totalEquity > 0 ? (stockVal / totalEquity) * 100 : 0;
       const cashPct = totalEquity > 0 ? (effectiveCash / totalEquity) * 100 : 0;
@@ -556,6 +570,50 @@
         const isBubble = (sBull && sDisp >= 1.40 && (window._soxlSlope50 || 0) >= 0.10) || (tBull && tDisp >= 1.40);
         const effParkCap = isBubble ? 0.70 : 0.90;
         const momCore = soxlStronger ? (isBubble ? 0.15 : 0.25) : 0.0;
+        let tgtSCoreRatio = momCore;
+        if (sDisp >= 1.50 && sCoreQty > 0) tgtSCoreRatio *= 0.70;
+        const tgtSVal = totalEquity * tgtSCoreRatio;
+        if (tgtSVal > sCoreVal * 1.20 && cash >= close) {
+          const diffS = Math.min(tgtSVal - sCoreVal, totalEquity * 0.08);
+          const bSCore = Math.floor(diffS / close);
+          if (bSCore > 0 && cash >= bSCore * close) {
+            const sCoreBuyLoc = (close * 1.15).toFixed(2);
+            orders.push({
+              type: "BUY", side: "BUY", orderType: "SOXL코어",
+              rawQty: bSCore, rawPrice: sCoreBuyLoc,
+              badge: "SOXL 코어 LOC 매수", badgeColor: "bg-indigo-100 text-indigo-800 border-indigo-200",
+              title: `SOXL 모멘텀 코어 매수 (목표 ${(tgtSCoreRatio * 100).toFixed(0)}%)`,
+              priceStr: `$${sCoreBuyLoc} 이하 (또는 MOC)`, qtyStr: `${bSCore.toLocaleString()} 주`,
+              amountStr: `$${Math.round(bSCore * close).toLocaleString()}`,
+              reason: "SOXL이 TQQQ 대비 우위 상승장이라 모멘텀 코어 비중을 보충합니다 (+15% 상한 LOC).",
+              copyText: `[SOXL코어 매수 LOC] $${sCoreBuyLoc} 이하 / ${bSCore}주`
+            });
+          }
+        } else if (tgtSVal < sCoreVal * 0.80 && sCoreQty > 0) {
+          const sSCore = tgtSCoreRatio === 0.0
+            ? (sCoreVal < totalEquity * 0.04 ? sCoreQty : Math.min(Math.floor(sCoreQty * 0.50) + 1, sCoreQty))
+            : Math.min(Math.floor((sCoreVal - tgtSVal) / close), Math.floor(sCoreQty * 0.40));
+          if (sSCore > 0) {
+            const sCoreSellLoc = Math.max(0.01, close * 0.85).toFixed(2);
+            orders.push({
+              type: "SELL", side: "SELL", orderType: "SOXL코어",
+              rawQty: sSCore, rawPrice: sCoreSellLoc,
+              badge: "SOXL 코어 LOC 매도", badgeColor: "bg-indigo-100 text-indigo-800 border-indigo-200",
+              title: `SOXL 모멘텀 코어 축소 (목표 ${(tgtSCoreRatio * 100).toFixed(0)}%)`,
+              priceStr: `$${sCoreSellLoc} 이상 (또는 MOC)`, qtyStr: `${sSCore.toLocaleString()} 주`,
+              amountStr: `+$${Math.round(sSCore * close).toLocaleString()}`,
+              reason: sDisp >= 1.50 ? "SOXL 과열(200일선 +50% 이상) 분할 익절입니다 (-15% 하한 LOC)." : "모멘텀 우위 종료/비중 축소에 따라 코어를 줄입니다 (-15% 하한 LOC).",
+              copyText: `[SOXL코어 매도 LOC] $${sCoreSellLoc} 이상 / ${sSCore}주`
+            });
+          }
+        } else if (sCoreQty > 0) {
+          orders.push({
+            type: "WAIT",
+            badge: "SOXL코어 유지",
+            title: `SOXL코어 ${sCoreQty.toLocaleString()}주 유지 (현재 ${totalEquity > 0 ? (sCoreVal / totalEquity * 100).toFixed(1) : "0.0"}% · 목표 ${(tgtSCoreRatio * 100).toFixed(0)}% 범위 내)`,
+            reason: ""
+          });
+        }
         let tgtTqqqRatio = tBull ? (0.60 - momCore) : (!tBear && tqqqQty > 0 ? 0.30 : 0.05);
         if (tBull && totalEquity > 0) {
           tgtTqqqRatio = Math.max(tgtTqqqRatio, Math.max(0.0, effParkCap - stockVal / totalEquity));
@@ -643,7 +701,7 @@
       } else {
         const purchaseAmount = qty * effectiveAvg;
         const maxGridCap = totalEquity * gridShare;
-        const effGridUsed = Math.min(purchaseAmount, stockVal * 1.2);
+        const effGridUsed = Math.min(purchaseAmount, gridVal * 1.2);
         const availGridCash = Math.max(0, Math.min(spendableCash, maxGridCap - effGridUsed));
 
         const T = unitBudget > 0 ? (purchaseAmount / unitBudget) : 0;
@@ -1181,7 +1239,7 @@
       document.getElementById("btnRenameAccount").addEventListener("click", renameAccount);
       document.getElementById("btnDeleteAccount").addEventListener("click", deleteAccount);
 
-      ["inQty", "inAvgPrice", "inPrice", "inCash", "inCashKrw", "inUsdKrw", "inTqqqQty", "inTqqqPrice", "inSMA200", "inSMA50"].forEach(id => {
+      ["inQty", "inSoxlCoreQty", "inAvgPrice", "inPrice", "inCash", "inCashKrw", "inUsdKrw", "inTqqqQty", "inTqqqPrice", "inSMA200", "inSMA50"].forEach(id => {
         document.getElementById(id).addEventListener("input", () => {
           calculateOrders(id === "inPrice");
         });
