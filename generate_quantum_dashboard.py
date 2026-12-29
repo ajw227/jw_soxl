@@ -696,7 +696,7 @@ def main():
     // -------------------------------------------------------------
     // Dual Quant V4 (Long-term TQQQ Core + Short-term SOXL Grid/Reverse)
     // -------------------------------------------------------------
-    function runQuantumEngine(bars, initialCapital, feeRate = 0.0005) {{
+    function runQuantumEngine(bars, initialCapital, feeRate = 0.0005, warmupBars = []) {{
       const fee = Math.max(0.0, Number(feeRate) || 0.0);
       let totalFees = 0.0;
       let cash = initialCapital;
@@ -726,6 +726,26 @@ def main():
       let cycleTarget = bullTarget;
       let sBullStreak = 0, sBearStreak = 0, smoothRegime = "MID";
       let tBullStreak = 0, tBearStreak = 0, tRegime = "MID";
+      for (let w = 0; w < warmupBars.length; w++) {{
+        const [, wc, ws200, ws50, , , wtc, wt200, wt50] = warmupBars[w];
+        const wtRawBull = wtc >= wt200 && wtc >= wt50;
+        const wtRawBear = wtc < wt200 * 0.98;
+        if (wtRawBull) {{ tBullStreak++; tBearStreak = 0; }}
+        else if (wtRawBear) {{ tBearStreak++; tBullStreak = 0; }}
+        else {{ tBullStreak = 0; tBearStreak = 0; }}
+        if (tBullStreak >= 2) tRegime = "BULL";
+        else if (tBearStreak >= 2) tRegime = "BEAR";
+        else if (!wtRawBull && !wtRawBear) tRegime = "MID";
+
+        const wsRawBull = wc >= ws200 && wc >= ws50;
+        const wsRawBear = wc < ws200 * 0.95;
+        if (wsRawBull) {{ sBullStreak++; sBearStreak = 0; }}
+        else if (wsRawBear) {{ sBearStreak++; sBullStreak = 0; }}
+        else {{ sBullStreak = 0; sBearStreak = 0; }}
+        if (sBullStreak >= 2) smoothRegime = "BULL";
+        else if (sBearStreak >= 2) smoothRegime = "BEAR";
+        else if (!wsRawBull && !wsRawBear) smoothRegime = "MID";
+      }}
 
       let cycles = 0;
       let overheatTrims = 0;
@@ -1427,7 +1447,9 @@ def main():
         return;
       }}
 
-      const result = runQuantumEngine(subBars, capital, feeRate);
+      const firstIdx = ALL_BARS.findIndex(b => b[0] >= start && b[0] <= end);
+      const warmupBars = firstIdx > 0 ? ALL_BARS.slice(Math.max(0, firstIdx - 10), firstIdx) : [];
+      const result = runQuantumEngine(subBars, capital, feeRate, warmupBars);
       currentTrades = result.trades;
       currentDaily = result.daily;
       currentSubBars = subBars;
