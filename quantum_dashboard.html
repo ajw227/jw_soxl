@@ -1473,17 +1473,42 @@
       const avgLoss = losses.length > 0 ? Math.abs(losses.reduce((acc, t) => acc + t.pnl, 0.0) / losses.length) : 0.0;
       const payoff = avgLoss > 0 ? (avgWin / avgLoss) : 0.0;
 
-      // Render KPIs
-      document.getElementById("kpiFinalEquity").textContent = `$${Math.round(finalEq).toLocaleString()}`;
-      document.getElementById("kpiNetProfit").textContent = `순익 ${totalProfit >= 0 ? '+' : ''}$${Math.round(totalProfit).toLocaleString()}${feePct > 0 ? ` (수수료 -$${Math.round(result.totalFees || 0).toLocaleString()})` : ""}`;
-      
-      document.getElementById("kpiTotalReturn").textContent = `${totalRet >= 0 ? '+' : ''}${totalRet.toFixed(2)}%`;
-      document.getElementById("kpiTotalReturn").className = `text-lg sm:text-xl font-bold font-mono mt-1 ${totalRet >= 0 ? 'text-emerald-700' : 'text-rose-600'}`;
-      document.getElementById("kpiCagr").textContent = `CAGR ${cagr >= 0 ? '+' : ''}${cagr.toFixed(1)}%`;
-      document.getElementById("kpiSoxlBnh").textContent = `SOXL ${soxlBnh >= 0 ? '+' : ''}${soxlBnh.toFixed(1)}% · TQQQ ${tqqqBnh >= 0 ? '+' : ''}${tqqqBnh.toFixed(1)}%`;
-
-      document.getElementById("kpiMDD").textContent = `${result.maxDD.toFixed(1)}%`;
-      document.getElementById("kpiSoxlMdd").textContent = `SOXL ${soxlMdd.toFixed(1)}% · TQQQ ${tqqqMdd.toFixed(1)}%`;
+      // Render KPIs (use real journal.csv equity/return/MDD/fees when JW mode is active)
+      if (jwModeActive && currentJournalRows.length > 0) {
+        const jEqs = currentJournalRows.map(r => parseFloat(r["총평가($)"]) || 0);
+        const jStartEq = jEqs[0] || capital;
+        const jEndEq = jEqs[jEqs.length - 1] || jStartEq;
+        const jProfit = jEndEq - jStartEq;
+        const jRet = jStartEq > 0 ? (jProfit / jStartEq) * 100.0 : 0.0;
+        const jFees = currentJournalRows.reduce((s, r) => s + (parseFloat(r["수수료($)"]) || 0), 0);
+        let jPk = 0, jMdd = 0;
+        for (const eq of jEqs) {
+          if (eq > jPk) jPk = eq;
+          if (jPk > 0) jMdd = Math.min(jMdd, ((eq - jPk) / jPk) * 100.0);
+        }
+        const jDays = currentJournalRows.length;
+        const jCagr = jDays > 1 && jStartEq > 0 ? (Math.pow(jEndEq / jStartEq, 365.25 / Math.max(1, jDays)) - 1.0) * 100.0 : jRet;
+        const jAllTrades = parseRealExecutionsFromJournal();
+        document.getElementById("kpiFinalEquity").textContent = `$${Math.round(jEndEq).toLocaleString()}`;
+        document.getElementById("kpiNetProfit").textContent = `순익 ${jProfit >= 0 ? '+' : ''}$${Math.round(jProfit).toLocaleString()} (수수료 -$${jFees.toFixed(2)})`;
+        document.getElementById("kpiTotalReturn").textContent = `${jRet >= 0 ? '+' : ''}${jRet.toFixed(2)}%`;
+        document.getElementById("kpiTotalReturn").className = `text-lg sm:text-xl font-bold font-mono mt-1 ${jRet >= 0 ? 'text-emerald-700' : 'text-rose-600'}`;
+        document.getElementById("kpiCagr").textContent = jDays > 30 ? `CAGR ${jCagr >= 0 ? '+' : ''}${jCagr.toFixed(1)}%` : `${jDays}일 실전`;
+        document.getElementById("kpiSoxlBnh").textContent = `SOXL ${soxlBnh >= 0 ? '+' : ''}${soxlBnh.toFixed(1)}% · TQQQ ${tqqqBnh >= 0 ? '+' : ''}${tqqqBnh.toFixed(1)}%`;
+        document.getElementById("kpiMDD").textContent = `${jMdd.toFixed(2)}%`;
+        document.getElementById("kpiSoxlMdd").textContent = `SOXL ${soxlMdd.toFixed(1)}% · TQQQ ${tqqqMdd.toFixed(1)}%`;
+        document.getElementById("kpiTotalTrades").textContent = `실전 체결 ${jAllTrades.length}건`;
+      } else {
+        document.getElementById("kpiFinalEquity").textContent = `$${Math.round(finalEq).toLocaleString()}`;
+        document.getElementById("kpiNetProfit").textContent = `순익 ${totalProfit >= 0 ? '+' : ''}$${Math.round(totalProfit).toLocaleString()}${feePct > 0 ? ` (수수료 -$${Math.round(result.totalFees || 0).toLocaleString()})` : ""}`;
+        document.getElementById("kpiTotalReturn").textContent = `${totalRet >= 0 ? '+' : ''}${totalRet.toFixed(2)}%`;
+        document.getElementById("kpiTotalReturn").className = `text-lg sm:text-xl font-bold font-mono mt-1 ${totalRet >= 0 ? 'text-emerald-700' : 'text-rose-600'}`;
+        document.getElementById("kpiCagr").textContent = `CAGR ${cagr >= 0 ? '+' : ''}${cagr.toFixed(1)}%`;
+        document.getElementById("kpiSoxlBnh").textContent = `SOXL ${soxlBnh >= 0 ? '+' : ''}${soxlBnh.toFixed(1)}% · TQQQ ${tqqqBnh >= 0 ? '+' : ''}${tqqqBnh.toFixed(1)}%`;
+        document.getElementById("kpiMDD").textContent = `${result.maxDD.toFixed(1)}%`;
+        document.getElementById("kpiSoxlMdd").textContent = `SOXL ${soxlMdd.toFixed(1)}% · TQQQ ${tqqqMdd.toFixed(1)}%`;
+        document.getElementById("kpiTotalTrades").textContent = `총 ${currentTrades.length}회 (과열익절 ${result.overheatTrims}회 / 바닥보호 ${result.reversionGateBlocks}회)`;
+      }
 
       document.getElementById("kpiRealizedPnL").textContent = `${totRealized >= 0 ? '+' : ''}$${Math.round(totRealized).toLocaleString()}`;
       document.getElementById("kpiSellTradesCount").textContent = `매도 ${sellTrades.length}건 (익절 ${wins.length} / 손절 ${losses.length})`;
@@ -1492,7 +1517,6 @@
       document.getElementById("kpiPayoff").textContent = `손익비: ${payoff.toFixed(2)}x`;
 
       document.getElementById("kpiCycles").textContent = `${result.cycles}회`;
-      document.getElementById("kpiTotalTrades").textContent = `총 ${currentTrades.length}회 (과열익절 ${result.overheatTrims}회 / 바닥보호 ${result.reversionGateBlocks}회)`;
 
       document.getElementById("countSellTrades").textContent = sellTrades.length;
       document.getElementById("countAllTrades").textContent = currentTrades.length;
@@ -1769,13 +1793,18 @@
         }).join("") + loadMoreFooterRow(2, slice.length, total, 8);
       } else if (currentActiveTab === 3) {
         if (jwModeActive && currentJournalRows.length > 0) {
-          const jRows = sortNewestFirst ? [...currentJournalRows].reverse() : currentJournalRows;
           const jDelta = new Map();
+          const jDdMap = new Map();
+          let jPeak = 0;
           for (let idx = 0; idx < currentJournalRows.length; idx++) {
+            const eqNow = parseFloat(currentJournalRows[idx]["총평가($)"]) || 0;
+            if (eqNow > jPeak) jPeak = eqNow;
+            jDdMap.set(currentJournalRows[idx]["일자"], jPeak > 0 ? ((eqNow - jPeak) / jPeak) * 100.0 : 0.0);
             const cNow = parseFloat(currentJournalRows[idx]["USD_추정잔고"]) || 0;
             const cPrev = idx > 0 ? (parseFloat(currentJournalRows[idx - 1]["USD_추정잔고"]) || 0) : cNow;
             jDelta.set(currentJournalRows[idx]["일자"], cNow - cPrev);
           }
+          const jRows = sortNewestFirst ? [...currentJournalRows].reverse() : currentJournalRows;
           document.getElementById("tbodyDaily").innerHTML = jRows.map(r => {
             const sQty = parseInt(r["SOXL_수량"] || 0, 10);
             const sAvg = parseFloat(r["SOXL_평단"] || 0);
@@ -1802,7 +1831,7 @@
                 <td class="py-2 px-3 text-right text-[#6b5344]">$${Math.round(cash).toLocaleString()}${cdHtml}</td>
                 <td class="py-2 px-3 text-right text-[#6b5344]">${cashPctVal.toFixed(1)}%</td>
                 <td class="py-2 px-3 text-right font-bold text-[#4a3728]">$${Math.round(eq).toLocaleString()}</td>
-                <td class="py-2 px-3 text-right text-amber-800/60">0.0%</td>
+                <td class="py-2 px-3 text-right text-rose-600">${(jDdMap.get(r["일자"]) || 0).toFixed(2)}%</td>
               </tr>
             `;
           }).join("");
