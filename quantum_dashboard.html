@@ -1696,6 +1696,25 @@
       `;
     }
 
+    function inferRealTradeReason(dateStr, sym, side, qty, price) {
+      // 1. Exact/closest rule match from backtest trades on same date & side
+      const matches = (currentTrades || []).filter(t => {
+        if (t.date !== dateStr || t.side !== side) return false;
+        if (sym === "TQQQ") return t.type === "TQQQ";
+        return t.type === "GRID" || t.type === "SOXL코어";
+      });
+      if (matches.length === 1) return matches[0].reason;
+      if (matches.length > 1) {
+        const qtyHit = matches.find(t => t.qty === qty);
+        if (qtyHit) return qtyHit.reason;
+        matches.sort((a, b) => Math.abs(a.price - price) - Math.abs(b.price - price));
+        return matches[0].reason;
+      }
+      // 2. Fallback rule label when date isn't in current backtest slice
+      if (sym === "TQQQ") return side === "BUY" ? "TQQQ 코어/파킹 매수" : "TQQQ 비중 축소";
+      return side === "BUY" ? "SOXL 분할 LOC 매수" : "SOXL 별률/목표 매도";
+    }
+
     function parseRealExecutionsFromJournal() {
       const out = [];
       for (const r of currentJournalRows) {
@@ -1705,13 +1724,18 @@
         for (const part of raw.split("/")) {
           const m = part.trim().match(/\[(\d{2}-\d{2})\]\s+(\S+)\s+(매수|매도)\s+(\d+)주@\$([\d.]+)/);
           if (!m) continue;
+          const dateStr = `${yr}-${m[1]}`;
+          const sym = m[2].toUpperCase();
+          const side = m[3] === "매수" ? "BUY" : "SELL";
+          const qty = parseInt(m[4], 10);
+          const price = parseFloat(m[5]);
           out.push({
-            date: `${yr}-${m[1]}`,
-            type: m[2].toUpperCase(),
-            side: m[3] === "매수" ? "BUY" : "SELL",
-            qty: parseInt(m[4], 10),
-            price: parseFloat(m[5]),
-            reason: "메리츠 실전 체결 (journal.csv)"
+            date: dateStr,
+            type: sym,
+            side: side,
+            qty: qty,
+            price: price,
+            reason: inferRealTradeReason(dateStr, sym, side, qty, price)
           });
         }
       }
