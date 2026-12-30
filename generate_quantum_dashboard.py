@@ -152,14 +152,14 @@ def main():
         <!-- Preset Buttons -->
         <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <span class="w-full sm:w-auto text-[11px] sm:text-xs font-bold text-[#6b5344] mr-1">⚡ 빠른 기간:</span>
-          <button class="btn-preset active px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs" onclick="setPreset('2026-01-02', 'latest', this)">2026 (YTD)</button>
+          <button type="button" id="btnPresetJW" class="btn-preset active px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs" onclick="applyJwPreset(this)">JW</button>
+          <button class="btn-preset px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs" onclick="setPreset('2026-01-02', 'latest', this)">2026 (YTD)</button>
           <button class="btn-preset px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs" onclick="setPreset('2025-01-01', '2025-12-31', this)">2025</button>
           <button class="btn-preset px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs" onclick="setPreset('2025-01-01', 'latest', this)">최근 2년</button>
           <button class="btn-preset px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs" onclick="setPreset('2024-01-01', '2024-12-31', this)">2024</button>
           <button class="btn-preset px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs" onclick="setPreset('2022-01-01', '2022-12-31', this)">2022 폭락</button>
           <button class="btn-preset px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs" onclick="setPreset('2020-01-01', 'latest', this)">최근 7년</button>
           <button class="btn-preset px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs" onclick="setPreset('2010-03-11', 'latest', this)">16년 전체</button>
-          <button type="button" id="btnPresetJW" class="btn-preset px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs" onclick="applyJwPreset(this)">JW</button>
         </div>
 
         <!-- Custom Date Range & Capital Inputs -->
@@ -463,12 +463,17 @@ def main():
     let chartEquityInstance = null;
     let chartAllocInstance = null;
 
-    // Initialize
-    window.addEventListener("DOMContentLoaded", () => {{
+    // Initialize (default to JW real-account preset, fallback to 2026 YTD)
+    window.addEventListener("DOMContentLoaded", async () => {{
       const latestDate = ALL_BARS[ALL_BARS.length - 1][0];
       document.getElementById("inEndDate").value = latestDate;
       document.getElementById("inEndDate").max = latestDate;
-      applyFilters();
+      const jwBtn = document.getElementById("btnPresetJW");
+      await applyJwPreset(jwBtn);
+      if (!currentJournalRows.length) {{
+        jwModeActive = false;
+        applyFilters();
+      }}
     }});
 
     function setPreset(start, end, btn) {{
