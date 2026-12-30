@@ -1454,7 +1454,32 @@ def main():
       currentDaily = result.daily;
       currentSubBars = subBars;
       currentCapital = capital;
-      renderNextDayOrders(result.nextDayState);
+      let nextState = result.nextDayState;
+      if (jwModeActive && currentJournalRows.length > 0) {{
+        const jr = currentJournalRows[currentJournalRows.length - 1];
+        const jSQty = parseInt(jr["SOXL_수량"] || 0, 10);
+        const jSAvg = parseFloat(jr["SOXL_평단"] || 0);
+        const jTQty = parseInt(jr["TQQQ_수량"] || 0, 10);
+        const jTAvg = parseFloat(jr["TQQQ_평단"] || 0);
+        const jCash = parseFloat(jr["USD_추정잔고"] || 0);
+        const jEq = jCash + jSQty * nextState.close + jTQty * nextState.tqqqClose;
+        const tail5Real = ALL_BARS.slice(-5);
+        const realSma5 = tail5Real.reduce((s, b) => s + b[1], 0) / tail5Real.length;
+        const realGridShare = nextState.smoothRegime === "BEAR" ? nextState.bearGridCap : nextState.bullGridCap;
+        nextState = {{
+          ...nextState,
+          gridQty: jSQty,
+          gridAvgPrice: jSAvg > 0 ? jSAvg : nextState.close,
+          anchorQty: jTQty,
+          anchorAvgPrice: jTAvg > 0 ? jTAvg : nextState.tqqqClose,
+          sCoreQty: 0,
+          cash: jCash,
+          totalEquity: jEq,
+          gridSeed: jEq * realGridShare,
+          nextSma5: realSma5,
+        }};
+      }}
+      renderNextDayOrders(nextState);
 
       // Update KPI
       const finalEq = currentDaily[currentDaily.length - 1].equity;
