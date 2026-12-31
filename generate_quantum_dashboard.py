@@ -1348,16 +1348,16 @@ def main():
             const dynUnit = Math.min(availGridCash, Math.max(gridUnit, availGridCash / Math.max(1.0, remT)));
             if (T < st.cycleSplits / 2.0) {{
               const half = dynUnit / 2.0;
-              const b1 = Math.floor(half / st.close);
-              const b2 = Math.floor(half / st.close);
+              const b1 = Math.floor(half / Math.max(st.close, avgBuyPx));
+              const b2 = Math.floor(half / Math.max(st.close, starBuyPx));
               if (b1 > 0) soxlEvents.push({{ kind: "BUY_LE", qty: b1, price: avgBuyPx }});
               if (b2 > 0) soxlEvents.push({{ kind: "BUY_LE", qty: b2, price: starBuyPx }});
-              addCard("LOC 매수 ①", "bg-sky-100 text-sky-800 border-sky-200", "평단 LOC 분할 매수", `$${{avgBuyPx.toFixed(2)}} 이하`, `약 ${{b1.toLocaleString()}}주`, `예산 $${{Math.round(half).toLocaleString()}}`);
-              addCard("LOC 매수 ②", "bg-sky-100 text-sky-800 border-sky-200", "별률 LOC 분할 매수", `$${{starBuyPx.toFixed(2)}} 이하`, `약 ${{b2.toLocaleString()}}주`, `예산 $${{Math.round(half).toLocaleString()}}`);
+              addCard("LOC 매수 ①", "bg-sky-100 text-sky-800 border-sky-200", "평단 LOC 분할 매수", `$${{avgBuyPx.toFixed(2)}} 이하`, `${{b1.toLocaleString()}}주`, `예산 $${{Math.round(half).toLocaleString()}}`);
+              addCard("LOC 매수 ②", "bg-sky-100 text-sky-800 border-sky-200", "별률 LOC 분할 매수", `$${{starBuyPx.toFixed(2)}} 이하`, `${{b2.toLocaleString()}}주`, `예산 $${{Math.round(half).toLocaleString()}}`);
             }} else {{
-              const b = Math.floor(dynUnit / st.close);
+              const b = Math.floor(dynUnit / Math.max(st.close, starBuyPx));
               if (b > 0) soxlEvents.push({{ kind: "BUY_LE", qty: b, price: starBuyPx }});
-              addCard("LOC 매수", "bg-sky-100 text-sky-800 border-sky-200", "후반 별률 LOC 매수", `$${{starBuyPx.toFixed(2)}} 이하`, `약 ${{b.toLocaleString()}}주`, `예산 $${{Math.round(dynUnit).toLocaleString()}}`);
+              addCard("LOC 매수", "bg-sky-100 text-sky-800 border-sky-200", "후반 별률 LOC 매수", `$${{starBuyPx.toFixed(2)}} 이하`, `${{b.toLocaleString()}}주`, `예산 $${{Math.round(dynUnit).toLocaleString()}}`);
             }}
           }}
         }}
@@ -1372,9 +1372,9 @@ def main():
         }}
         if (availGridCash >= st.close) {{
           const budget = Math.min(availGridCash, Math.max(st.cash, liquidPool) / 4.0);
-          const bQty = Math.floor(budget / st.close);
+          const bQty = Math.floor(budget / Math.max(st.close, sma5BuyPx));
           if (bQty > 0) soxlEvents.push({{ kind: "BUY_LE", qty: bQty, price: sma5BuyPx }});
-          addCard("리버스 LOC 매수", "bg-sky-100 text-sky-800 border-sky-200", "5일선 이하 쿼터 매수", `$${{sma5BuyPx.toFixed(2)}} 이하 LOC`, `약 ${{bQty.toLocaleString()}}주`, `예산 $${{Math.round(budget).toLocaleString()}} (잔금 1/4)`);
+          addCard("리버스 LOC 매수", "bg-sky-100 text-sky-800 border-sky-200", "5일선 이하 쿼터 매수", `$${{sma5BuyPx.toFixed(2)}} 이하 LOC`, `${{bQty.toLocaleString()}}주`, `예산 $${{Math.round(budget).toLocaleString()}} (잔금 1/4)`);
         }} else {{
           statusNotes.push(`<strong>리버스 매수 잠금</strong>: SOXL 한도 도달(투입 ${{(investedGrid/st.totalEquity*100).toFixed(1)}}%) — 추가 매수 없이 5일선($${{st.nextSma5.toFixed(2)}}) 상회 매도 대기`);
         }}
